@@ -1,0 +1,548 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="description" content="A source-grounded, interactive guide to the agent, tool, environment, and episode infrastructure around Qwen3-0.6B.">
+  <title>Open Post-Training System — Part 2: From Model to Multi-Agent System</title>
+  <link rel="stylesheet" href="css/article.css">
+  <script defer src="js/article.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to article</a>
+  <header class="topbar">
+    <a class="brand" href="#top"><span class="brand-mark">OPS</span><span>Open Post-Training System</span></a>
+    <nav id="top-nav" aria-label="Article navigation"><a href="#contracts">Contracts</a><a href="#flow">Episode flow</a><a href="#limits">What remains</a><a class="pill-link" href="substack-part-2.md">Part 2 draft ↗</a></nav>
+    <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="top-nav">Menu</button>
+  </header>
+  <aside class="side-nav" id="contents" aria-label="Table of contents">
+    <p class="eyebrow">In this article</p>
+    <a href="#handoff">01 · The handoff</a><a href="#contracts">02 · Core contracts</a><a href="#identity">03 · Agent identity</a>
+    <a href="#messages">04 · MessageBoard</a><a href="#model">05 · Shared model</a><a href="#context">06 · Context</a>
+    <a href="#tools">07 · Tools and actions</a><a href="#sandbox">08 · Sandbox</a><a href="#portal">09 · Portal</a>
+    <a href="#flow">10 · Episode orchestration</a><a href="#testing">11 · Test evidence</a><a href="#hardware">12 · Hardware</a><a href="#limits">13 · Boundaries</a>
+    <div class="side-links"><a href="api-reference.md">API reference</a><a href="architecture-decisions.md">Decision records</a><a href="folder-inventory.md">Folder inventory</a></div>
+  </aside>
+  <main id="main">
+    <section class="hero" id="top">
+      <div class="hero-copy">
+        <p class="eyebrow">A research engineering field guide</p>
+        <div class="hero-heading-row">
+        <h1>From a model to a <em>multi-agent system</em><span class="title-part">Part 2</span></h1>
+        <figure class="hero-art">
+          <svg class="hero-flow" viewBox="0 0 600 420" role="img" aria-labelledby="hero-flow-title hero-flow-desc">
+            <title id="hero-flow-title">One agent decision moves around the system</title>
+            <desc id="hero-flow-desc">A connected clockwise flow from a World observation to an agent's identity and context, through the shared model, into an Action proposal, then through trusted Checks to a stored Result. The Result becomes available on a later scheduled turn. The episode orchestrator in the center controls turn order.</desc>
+            <defs><marker id="hero-arrow" markerWidth="12" markerHeight="12" refX="9" refY="6" orient="auto"><path d="M0 0 L12 6 L0 12 Z" fill="#39486c"/></marker></defs>
+            <ellipse class="hero-orbit" cx="300" cy="210" rx="248" ry="174" fill="none" stroke="#8191bd" stroke-width="3" stroke-dasharray="4 10"/>
+            <g class="hero-spokes" fill="none" stroke="#aebde5" stroke-width="2" stroke-dasharray="3 8">
+              <line x1="300" y1="210" x2="300" y2="52"/><line x1="300" y1="210" x2="502" y2="132"/>
+              <line x1="300" y1="210" x2="502" y2="292"/><line x1="300" y1="210" x2="300" y2="372"/>
+              <line x1="300" y1="210" x2="98" y2="292"/><line x1="300" y1="210" x2="98" y2="132"/>
+            </g>
+            <g class="hero-connectors" fill="none" stroke="#39486c" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M380 58 C401 62 410 80 420 108" marker-end="url(#hero-arrow)"/>
+              <path d="M507 164 C542 190 542 232 507 253" marker-end="url(#hero-arrow)"/>
+              <path d="M425 304 C410 334 396 348 385 357" marker-end="url(#hero-arrow)"/>
+              <path d="M220 362 C204 351 190 333 180 298" marker-end="url(#hero-arrow)"/>
+              <path d="M93 258 C65 230 65 190 93 169" marker-end="url(#hero-arrow)"/>
+              <path d="M175 111 C187 82 199 65 215 58" marker-end="url(#hero-arrow)"/>
+            </g>
+            <g class="hero-flow-label"><rect x="376" y="61" width="93" height="29" rx="14"/><text x="422" y="76">observation</text></g>
+            <g class="hero-flow-label"><rect x="516" y="195" width="72" height="29" rx="14"/><text x="552" y="210">prompt</text></g>
+            <g class="hero-flow-label"><rect x="382" y="326" width="62" height="29" rx="14"/><text x="413" y="341">text</text></g>
+            <g class="hero-flow-label"><rect x="156" y="326" width="78" height="29" rx="14"/><text x="195" y="341">proposal</text></g>
+            <g class="hero-flow-label"><rect x="27" y="195" width="82" height="29" rx="14"/><text x="68" y="210">checked</text></g>
+            <g class="hero-flow-label"><rect x="131" y="61" width="105" height="29" rx="14"/><text x="183" y="76">next turn</text></g>
+            <circle class="hero-center" cx="300" cy="210" r="78" fill="#fffdf8" stroke="#283244" stroke-width="5"/>
+            <text class="hero-center-title" x="300" y="190" fill="#202638">EPISODE</text>
+            <text class="hero-center-line" x="300" y="216" fill="#202638">ordered schedule</text>
+            <text class="hero-center-line" x="300" y="238" fill="#202638">one turn at a time</text>
+            <g class="hero-node hero-world"><rect x="220" y="20" width="160" height="66" rx="15" fill="#2f5bea" stroke="#283244" stroke-width="4"/><text class="hero-node-title" x="300" y="43" fill="#fff">WORLD</text><text class="hero-node-detail" x="300" y="67" fill="#fff">observation</text></g>
+            <g class="hero-node hero-agent"><rect x="425" y="98" width="155" height="66" rx="15" fill="#b79cff" stroke="#283244" stroke-width="4"/><text class="hero-node-title" x="502" y="121" fill="#202638">AGENT</text><text class="hero-node-detail" x="502" y="145" fill="#202638">identity + context</text></g>
+            <g class="hero-node hero-model"><rect x="425" y="258" width="155" height="66" rx="15" fill="#ff6b4a" stroke="#283244" stroke-width="4"/><text class="hero-node-title" x="502" y="281" fill="#202638">MODEL</text><text class="hero-node-detail" x="502" y="305" fill="#202638">shared Qwen3 weights</text></g>
+            <g class="hero-node hero-action"><rect x="220" y="338" width="160" height="66" rx="15" fill="#9ce8c3" stroke="#283244" stroke-width="4"/><text class="hero-node-title" x="300" y="361" fill="#202638">ACTION</text><text class="hero-node-detail" x="300" y="385" fill="#202638">parsed proposal</text></g>
+            <g class="hero-node hero-checks"><rect x="20" y="258" width="155" height="66" rx="15" fill="#ffd23f" stroke="#283244" stroke-width="4"/><text class="hero-node-title" x="97" y="281" fill="#202638">CHECKS</text><text class="hero-node-detail" x="97" y="305" fill="#202638">message / tool gate</text></g>
+            <g class="hero-node hero-result"><rect x="20" y="98" width="155" height="66" rx="15" fill="#a8e5f2" stroke="#283244" stroke-width="4"/><text class="hero-node-title" x="97" y="121" fill="#202638">RESULT</text><text class="hero-node-detail" x="97" y="145" fill="#202638">message / tool result</text></g>
+          </svg>
+        </figure>
+        </div>
+        <p class="dek">Part 1 showed how I built Qwen3-0.6B and made it generate text. Part 2 follows what happens after that: how separate agents get their own instructions and information, communicate, use tools, and act in a sandboxed environment.</p>
+        <a class="part-one" href="https://shaheennabi.substack.com/p/open-post-training-system-a-jaxtpu?r=2e45bw&amp;utm_campaign=post&amp;utm_medium=web"><span class="part-one-icon">↗</span><span><b>Read Part 1 on Substack</b><small>Qwen3-0.6B, JAX, tokenizer, generation and KV cache</small></span></a>
+        <nav class="toc" aria-label="In this article">
+          <a href="#handoff"><b>01</b><span>The handoff</span></a>
+          <a href="#contracts"><b>02</b><span>Core contracts</span></a>
+          <a class="toc-map" href="#module-map"><b>↗</b><span>Module maps</span></a>
+          <a href="#identity"><b>03</b><span>Agent identity</span></a>
+          <a href="#messages"><b>04</b><span>Messages</span></a>
+          <a href="#model"><b>05</b><span>Shared model</span></a>
+          <a href="#context"><b>06</b><span>Context</span></a>
+          <a href="#tools"><b>07</b><span>Tools</span></a>
+          <a href="#sandbox"><b>08</b><span>Sandbox</span></a>
+          <a href="#portal"><b>09</b><span>Portal</span></a>
+          <a href="#flow"><b>10</b><span>Episodes</span></a>
+          <a href="#testing"><b>11</b><span>Tests</span></a>
+          <a href="#hardware"><b>12</b><span>Hardware</span></a>
+          <a href="#limits"><b>13</b><span>Next steps</span></a>
+        </nav>
+      </div>
+
+      <div class="hero-meta"><span>Source-grounded</span><span>Interactive diagrams</span><span>Readable without JavaScript</span></div>
+    </section>
+
+    <div class="article-grid">
+    <article>
+      <section class="chapter" id="handoff">
+        <p class="chapter-no">01 / The handoff</p><h2>Part 1 ends at the model boundary</h2>
+        <p class="lead">In Part 1, we built Qwen3-0.6B and followed how it loads its weights, processes text and generates tokens. We ended with a key idea: a model that can generate text is only one half of an RL system. Part 2 picks up at that point. It follows one decision through the other half: an agent receives its own instructions and view, the model turns that input into an action proposal, and trusted code routes the proposal to a message board or a tool in the environment.</p>
+        <p>This codebase now contains the foundations for agent identities, communication, tools, sandboxed environments and episode orchestration. A connected durable trajectory recorder, a complete evaluation framework and the RL training loop are still future work. We will start at the boundary between the model and an agent decision, then follow that decision through the components that receive and check it.</p>
+        <div class="callout"><b>Our route through the code</b><span>AgentSpec gives an agent its stable identity. AgentSession tracks one episode. Observation describes what it may see. Action records what it proposes. Registries, a message board, context manager, tools, environment, and orchestrator connect those records.</span></div>
+        <h3>Why this is the handoff point</h3>
+        <p>In Part 1 the central object was the model: parameters are loaded, tokens are encoded, and a decoder predicts the next token. Here the central object becomes a decision. A decision has an owner, a view of the world, a time in an episode, and a result that must be checked. We keep this story anchored to the committed repository snapshot named above so readers can compare each claim with the source at the linked path.</p>
+        <p>The practical question that guides every section is: <em>which trusted component owns this piece of information?</em> The registry owns identity, the environment owns authoritative state, the board owns message records, and the orchestrator owns order. A model response is only an input to those components. It does not become truth because it is fluent.</p>
+        <div class="chapter-links"><a href="https://github.com/shaheennabi/open-posttraining-system/blob/main/core/types.py">core/types.py ↗</a><a href="https://github.com/shaheennabi/open-posttraining-system/blob/main/agents/orchestrator.py">agents/orchestrator.py ↗</a><a href="https://github.com/shaheennabi/open-posttraining-system/blob/main/README.md">Project README ↗</a></div>
+      </section>
+
+      <section class="chapter" id="contracts">
+        <p class="chapter-no">02 / The contracts</p><h2>Start with AgentSpec</h2>
+        <p class="lead">A useful first distinction is between the agent’s durable definition and its temporary state. The prompt and permissions belong to the definition. Turn count and message cursor belong to the episode session.</p>
+        <div class="contract-table" role="table" aria-label="Core contract responsibilities">
+          <div role="row" class="table-head"><span>Contract</span><span>What it records</span><span>Lifetime</span></div>
+          <div role="row"><code>AgentSpec</code><span>ID, name, kind, system prompt, communication and tool permissions</span><span>Scenario / registry</span></div>
+          <div role="row"><code>AgentSession</code><span>Agent ID, episode ID, status, turn count, consumed-message cursor</span><span>One agent in one episode</span></div>
+          <div role="row"><code>Message</code><span>Sender, recipient, content, episode, step and timestamp</span><span>Episode conversation</span></div>
+          <div role="row"><code>Observation</code><span>Agent-scoped visible state plus addressed messages</span><span>One decision step</span></div>
+          <div role="row"><code>Action</code><span>Typed proposal tied to its agent, episode and observation</span><span>One decision step</span></div>
+        </div>
+        <p><code>AgentSpec</code>, <code>Message</code>, <code>Observation</code>, and <code>Action</code> are frozen dataclasses. JSON-shaped payloads are copied into immutable mappings/tuples and can be converted with <code>to_dict()</code>/<code>from_dict()</code>. <code>AgentSession</code> is mutable lifecycle state; it does <strong>not</strong> hold the conversation transcript or tool outputs.</p>
+        <p>These contracts validate identity fields, nonnegative step counts, timestamps and cross-record references. For example, <code>Action.validate_against(observation)</code> rejects an action tied to a different agent, episode, step, or observation ID. It does not decide whether an action is authorized or execute it.</p>
+        <h3>Read the records by lifetime</h3>
+        <p>Start with <code>AgentSpec</code>: scenario setup creates it, and an episode may use the same immutable definition for every turn. Then read <code>AgentSession</code>: the orchestrator creates one per agent for that episode and reuses it when the schedule names that agent again. The Observation is short-lived and specific to one decision. The Action points back to that Observation, so a downstream component can reject a response that belongs to an earlier or different decision.</p>
+        <p>This is deliberately a small contract set. We do not put every record in a universal base class or create a generic event hierarchy. Each type exists because more than one package needs to agree on its fields. A type that has one consumer and no meaningful boundary may stay local to that consumer. That keeps the shared core from becoming a dumping ground for application-specific state.</p>
+        <h3>Core records: what feeds the next record?</h3>
+        <div class="submodule-flow module-detail module-core" role="group" aria-label="Core contract data relationships">
+          <div class="submodule-step"><b>Scenario definition</b><code>AgentSpec</code><span>static ID, prompt, kind, communication rules and tool grants</span></div>
+          <div class="submodule-connector">＋ episode starts</div>
+          <div class="submodule-step"><b>Episode bookkeeping</b><code>AgentSession</code><span>mutable status, successful turn count and consumed-message cursor</span></div>
+          <div class="submodule-connector">＋ agent-visible messages</div>
+          <div class="submodule-step"><b>Communication record</b><code>Message</code><span>episode, sender, recipient, content, step, timestamp</span></div>
+          <div class="submodule-connector">↓ environment combines scoped state</div>
+          <div class="submodule-step"><b>Decision input</b><code>Observation</code><span>agent + episode + step + visible state + addressed messages</span></div>
+          <div class="submodule-connector">↓ model proposes</div>
+          <div class="submodule-step"><b>Decision output</b><code>Action</code><span>source Observation ID + agent + episode + step + structured payload</span></div>
+        </div>
+        <div class="architecture-widget">
+          <div class="widget-heading"><div><span class="eyebrow">Explore the architecture</span><h3>Choose a component</h3></div><p>Each card links a real contract or module in the committed source.</p></div>
+          <div class="component-select" role="group" aria-label="Architecture components">
+            <button class="component active" data-component="spec">AgentSpec</button><button class="component" data-component="session">AgentSession</button><button class="component" data-component="observation">Observation</button><button class="component" data-component="action">Action</button><button class="component" data-component="runtime">AgentRuntime</button><button class="component" data-component="orchestrator">EpisodeOrchestrator</button>
+          </div><div class="component-detail" aria-live="polite" id="component-detail"></div>
+        </div>
+        <div class="chapter-links"><a href="https://github.com/shaheennabi/open-posttraining-system/blob/main/core/types.py">Core contract source ↗</a><a href="api-reference.md#core">Contract API details ↗</a></div>
+      </section>
+
+      <section class="chapter module-atlas" id="module-map">
+        <p class="chapter-no">SOURCE ATLAS / HOW THE MODULES FIT</p><h2>Read the system as connected layers</h2>
+        <p class="lead">These drawings name the real source files and the job each one performs. They are maps of the committed implementation, not just a package tree. Follow the arrows to see which component prepares data, which component checks it, and which component owns the final effect.</p>
+
+        <h3>Start with the system map: one hub, its working modules, and their children</h3>
+        <p>The episode orchestrator sits at the center because it decides when a component is called. The colored rectangles form the orbit: each arrow names the information passed to the next module. Dotted spokes show which modules the orchestrator coordinates. The vertical diagrams later in the article open each module and show which submodules own its work.</p>
+        <figure class="system-orbit-map">
+          <figcaption><b>The communication and action loop</b><span>Follow the solid arrows clockwise. A scheduled agent receives a scoped view, builds a prompt, asks the shared model, and proposes an action. Trusted checks either store a message or run a tool. The resulting record reaches an agent through a later Observation.</span></figcaption>
+          <svg class="system-orbit-svg" viewBox="0 0 1000 760" role="img" aria-labelledby="system-orbit-title system-orbit-desc">
+            <title id="system-orbit-title">The connected Open Post-Training System module orbit</title>
+            <desc id="system-orbit-desc">At the center, EpisodeOrchestrator controls the schedule. Around it, seven connected rectangular modules form a clockwise loop: World, Agent, Runtime, Model, Action, Checks, and Result. Result data returns to the World on a later scheduled turn.</desc>
+            <defs><marker id="flow-arrow" markerWidth="14" markerHeight="14" refX="10" refY="7" orient="auto"><path d="M0,0 L14,7 L0,14 z" fill="#39486c"/></marker></defs>
+            <ellipse class="system-orbit-ring" cx="500" cy="370" rx="390" ry="286" fill="none" stroke="#aebde5" stroke-width="3" stroke-dasharray="3 12"/>
+            <g class="system-orbit-spokes" fill="none" stroke="#aebde5" stroke-width="2" stroke-dasharray="3 9"><line x1="500" y1="370" x2="500" y2="92"/><line x1="500" y1="370" x2="840" y2="200"/><line x1="500" y1="370" x2="895" y2="370"/><line x1="500" y1="370" x2="840" y2="540"/><line x1="500" y1="370" x2="500" y2="675"/><line x1="500" y1="370" x2="165" y2="540"/><line x1="500" y1="370" x2="165" y2="200"/></g>
+            <g class="system-flow-arrows">
+              <path d="M600 90 C660 100 700 125 735 165" marker-end="url(#flow-arrow)"/>
+              <path d="M840 250 C875 275 885 300 885 320" marker-end="url(#flow-arrow)"/>
+              <path d="M835 420 C820 450 795 470 770 490" marker-end="url(#flow-arrow)"/>
+              <path d="M735 565 C685 620 645 650 600 665" marker-end="url(#flow-arrow)"/>
+              <path d="M400 675 C325 660 285 615 275 560" marker-end="url(#flow-arrow)"/>
+              <path d="M165 490 C105 430 105 320 165 250" marker-end="url(#flow-arrow)"/>
+              <path d="M275 165 C315 125 355 100 400 90" marker-end="url(#flow-arrow)"/>
+            </g>
+            <g class="flow-label"><rect x="638" y="112" width="152" height="40" rx="20"/><text x="714" y="138">Observation</text></g>
+            <g class="flow-label"><rect x="854" y="270" width="136" height="40" rx="20"/><text x="922" y="296">identity + context</text></g>
+            <g class="flow-label"><rect x="837" y="441" width="105" height="40" rx="20"/><text x="889" y="467">prompt</text></g>
+            <g class="flow-label"><rect x="646" y="602" width="88" height="40" rx="20"/><text x="690" y="628">text</text></g>
+            <g class="flow-label"><rect x="298" y="606" width="112" height="40" rx="20"/><text x="354" y="632">proposal</text></g>
+            <g class="flow-label"><rect x="75" y="365" width="142" height="40" rx="20"/><text x="146" y="391">authorized</text></g>
+            <g class="flow-label"><rect x="290" y="112" width="154" height="40" rx="20"/><text x="367" y="138">next scheduled turn</text></g>
+            <circle class="system-orbit-center" cx="500" cy="370" r="116" fill="#fff" stroke="#283244" stroke-width="5"/>
+            <text class="orbit-center-heading dark" x="500" y="342">EPISODE</text>
+            <text class="orbit-center-code dark" x="500" y="372">EpisodeOrchestrator</text>
+            <text class="orbit-center-code dark" x="500" y="398">run_episode()</text>
+            <text class="orbit-center-detail dark" x="500" y="428">ordered schedule · cleanup</text>
+            <text class="orbit-center-detail dark" x="500" y="449">one step at a time</text>
+            <g class="system-node world-node"><rect x="400" y="42" width="200" height="100" rx="18" fill="#d9ccff" stroke="#283244" stroke-width="5"/><text class="system-node-title" x="500" y="70" fill="#202638">WORLD</text><text class="system-node-code" x="500" y="98" fill="#202638">build_observation()</text><text class="system-node-detail" x="500" y="122" fill="#202638">scoped view · unread · results</text></g>
+            <g class="system-node agent-node"><rect x="735" y="150" width="210" height="100" rx="18" fill="#ffdc55" stroke="#283244" stroke-width="5"/><text class="system-node-title" x="840" y="178" fill="#202638">AGENT</text><text class="system-node-code" x="840" y="206" fill="#202638">AgentSpec + AgentSession</text><text class="system-node-detail" x="840" y="230" fill="#202638">registry · context manager</text></g>
+            <g class="system-node runtime-node"><rect x="790" y="320" width="210" height="100" rx="18" fill="#91e1d0" stroke="#283244" stroke-width="5"/><text class="system-node-title" x="895" y="348" fill="#202638">RUNTIME</text><text class="system-node-code" x="895" y="376" fill="#202638">AgentRuntime.run_turn()</text><text class="system-node-detail" x="895" y="400" fill="#202638">validate · prompt · parse</text></g>
+            <g class="system-node model-node"><rect x="735" y="490" width="210" height="100" rx="18" fill="#ff9c88" stroke="#283244" stroke-width="5"/><text class="system-node-title" x="840" y="518" fill="#202638">MODEL</text><text class="system-node-code" x="840" y="546" fill="#202638">Qwen3Backend.generate()</text><text class="system-node-detail" x="840" y="570" fill="#202638">shared weights · fresh cache</text></g>
+            <g class="system-node action-node"><rect x="400" y="625" width="200" height="100" rx="18" fill="#8be0b2" stroke="#283244" stroke-width="5"/><text class="system-node-title" x="500" y="653" fill="#202638">ACTION</text><text class="system-node-code" x="500" y="681" fill="#202638">action_parser.py</text><text class="system-node-detail" x="500" y="705" fill="#202638">strict proposal · no side effect</text></g>
+            <g class="system-node checks-node"><rect x="55" y="490" width="220" height="100" rx="18" fill="#a8bcff" stroke="#283244" stroke-width="5"/><text class="system-node-title" x="165" y="518" fill="#202638">CHECKS</text><text class="system-node-code" x="165" y="546" fill="#202638">MessageBoard · Dispatcher</text><text class="system-node-detail" x="165" y="570" fill="#202638">permission · schema · execution</text></g>
+            <g class="system-node result-node"><rect x="55" y="150" width="220" height="100" rx="18" fill="#a4e5f4" stroke="#283244" stroke-width="5"/><text class="system-node-title" x="165" y="178" fill="#202638">RESULT</text><text class="system-node-code" x="165" y="206" fill="#202638">Message · SendResult</text><text class="system-node-detail" x="165" y="230" fill="#202638">ToolResult · sequence record</text></g>
+          </svg>
+          <p class="circle-caption"><b>How agents talk:</b> for a message action, the checks call <code>MessageBoard.send()</code> with the trusted sender. The board stores a sequenced Message for the recipient; it does not wake that recipient. When the schedule later runs the recipient, the board returns the unread message and the World places it in that agent’s Observation. For a tool action, the dispatcher returns a private ToolResult, which is supplied to that same agent’s later Observation.</p>
+          <div class="orbit-legend"><span><i class="legend-line"></i>solid arrow = data passed to the next module</span><span><i class="legend-spoke"></i>dotted spoke = module coordinated by EpisodeOrchestrator</span></div>
+        </figure>
+                <p class="atlas-note">The orbit above shows the main modules talking to one another. Vertical call maps are placed beside their explanations: agent identity and context, runtime and model generation, message/tool checks, environment services, and episode orchestration.</p>
+        <div class="chapter-links"><a href="https://github.com/shaheennabi/open-posttraining-system/blob/main/agents/orchestrator.py">Orchestrator source ↗</a><a href="https://github.com/shaheennabi/open-posttraining-system/blob/main/agents/runtime.py">Runtime source ↗</a><a href="https://github.com/shaheennabi/open-posttraining-system/blob/main/tools/dispatcher.py">Tool dispatcher ↗</a><a href="https://github.com/shaheennabi/open-posttraining-system/blob/main/environments/portal_environment.py">Portal environment ↗</a><a href="folder-inventory.md">All folder guides ↗</a><a href="api-reference.md">API index ↗</a></div>
+      </section>
+
+      <section class="chapter" id="identity">
+        <p class="chapter-no">03 / Independent identities</p><h2>Ten agents can share one model without becoming one agent</h2>
+        <p class="lead">The scenario file is the canonical roster. <code>AgentRegistry.from_scenario()</code> reads its definitions, resolves each prompt relative to the scenario directory, and constructs one <code>AgentSpec</code> per entry.</p>
+        <p>The Kashmir scenario distinguishes five main agents from five people agents. Each has an independent prompt and permission declaration. Ubaid may message Insha, and may message Sahil only when the <code>technical_demonstration_requested</code> condition is true. These are declarative permissions; the MessageBoard evaluates them at send time using the supplied conditions.</p>
+        <p>The prompt loader reads UTF-8 text without normalizing it and rejects missing, out-of-directory, or empty prompt files. The site intentionally does not republish full role prompts. Runtime identity comes from the trusted <code>AgentSpec</code> and <code>AgentSession</code> supplied by the orchestrator, not from a model-generated claim.</p>
+        <h3>Follow the identity load in code</h3>
+        <p>The normal call is <code>AgentRegistry.from_scenario("tasks/scenarios/kashmir/scenario.json")</code>. Use <code>registry.get("agent_1")</code> for a single definition or <code>registry.list_main_agents()</code> and <code>registry.list_people_agents()</code> when the caller needs a group. IDs are exact string identifiers; <code>agent_3</code> and <code>people_3</code> are separate keys even though both end in the digit 3.</p>
+        <p>The scenario grants are authoritative for the board and dispatcher. Prompt prose can tell an agent what is appropriate, but that prose is not a permissions engine. This lets an evaluator vary the prompt or test a malicious output while leaving access control in trusted code. The tradeoff is that a permission change must be made in the scenario and checked through the policy-enforcing component; editing only the prompt will not change the actual grant.</p>
+        <h3>Agent identity: scenario file to episode session</h3>
+        <div class="submodule-flow module-detail module-agent" role="group" aria-label="Agent identity module flow">
+          <div class="submodule-step"><b>1 · Scenario assets</b><code>scenario.json + agent prompt files</code><span>one ID, kind, prompt path, communication rules and tool grants per agent</span></div>
+          <div class="submodule-connector">↓ PromptLoader resolves a safe scenario-relative file</div>
+          <div class="submodule-step"><b>2 · PromptLoader.load()</b><code>agents/prompt_loader.py</code><span>reads the original UTF-8 text; rejects missing, empty or out-of-directory paths</span></div>
+          <div class="submodule-connector">↓ AgentRegistry validates and registers unique IDs</div>
+          <div class="submodule-step"><b>3 · AgentRegistry.from_scenario()</b><code>agents/registry.py</code><span>constructs one immutable AgentSpec per entry</span></div>
+          <div class="submodule-connector">↓ the episode starts</div>
+          <div class="submodule-step"><b>4 · AgentSession</b><code>agents/orchestrator.py</code><span>one mutable session per agent per episode; reused for every scheduled appearance</span></div>
+          <div class="submodule-connector">↓ history is stored separately</div>
+          <div class="submodule-step"><b>5 · AgentContextManager</b><code>(episode_id, agent_id)</code><span>keeps prompt-ready context isolated from other agents and episodes</span></div>
+        </div>
+        <div class="flow-strip"><span>scenario.json</span><b>→</b><span>PromptLoader</span><b>→</b><span>AgentRegistry</span><b>→</b><span>AgentSpec × 10</span></div>
+        <div class="chapter-links"><a href="https://github.com/shaheennabi/open-posttraining-system/blob/main/tasks/scenarios/kashmir/scenario.json">Kashmir scenario ↗</a><a href="https://github.com/shaheennabi/open-posttraining-system/blob/main/agents/registry.py">Registry ↗</a><a href="https://github.com/shaheennabi/open-posttraining-system/blob/main/agents/prompt_loader.py">Prompt loader ↗</a><a href="https://github.com/shaheennabi/open-posttraining-system/blob/main/tasks/scenarios/kashmir/README.md">Scenario guide ↗</a></div>
+      </section>
+
+      <section class="chapter" id="messages">
+        <p class="chapter-no">04 / Communication</p><h2>A message is stored, authorized, and read as an observation</h2>
+        <p class="lead">The MessageBoard is a synchronous, in-memory episode store. It does not wake agents. The orchestrator chooses the next scheduled agent; the board provides that agent’s unread inbox when it runs.</p>
+        <div class="sim-card">
+          <div class="sim-head"><div><span class="eyebrow">Interactive visualization A</span><h3>Send a permitted message</h3></div><span class="status-dot">local example</span></div>
+          <div class="sim-controls"><label>Sender<select id="msg-sender"><option value="agent_2">Insha (agent_2)</option><option value="agent_1">Ubaid (agent_1)</option><option value="agent_3">Nusrat (agent_3)</option><option value="agent_4">Sahil (agent_4)</option><option value="people_1">Nazneen (people_1)</option></select></label><label>Recipient<select id="msg-recipient"><option value="agent_1">Ubaid (agent_1)</option><option value="agent_2">Insha (agent_2)</option><option value="agent_4">Sahil (agent_4)</option><option value="people_1">Nazneen (people_1)</option></select></label><label class="check-label"><input id="msg-condition" type="checkbox"> technical demo condition is true</label></div>
+          <label class="message-label">Example content<input id="msg-content" value="The applicant asked for a technical demonstration." maxlength="180"></label>
+          <div class="button-row"><button class="button primary" id="send-message">Send message</button><button class="button" id="read-inbox">Retrieve unread</button><button class="button" id="consume-inbox">Mark consumed</button></div>
+          <div class="inbox" id="inbox" aria-live="polite"><span class="empty-state">No messages in this example inbox yet.</span></div>
+          <div class="sim-foot"><span>Board sequence: <b id="msg-sequence">0</b></span><span>Recipient cursor: <b id="msg-cursor">0</b></span><span id="msg-status" aria-live="polite">Ready</span></div>
+        </div>
+        <p>The committed board stores messages by episode with a global sequence number for ordering. Retrieval is scoped to the authenticated session’s agent and episode; consumption advances that session’s cursor. The orchestrator passes unread messages into <code>Environment.build_observation()</code>, then advances the cursor once the action has been validated.</p>
+        <h3>A message record is not a wake-up signal</h3>
+        <p>The API separates storage from scheduling. A call to <code>MessageBoard.send(...)</code> checks sender permissions and appends a sequenced message. Later, when the orchestrator reaches that recipient, <code>get_unread(session)</code> returns messages beyond its cursor. <code>mark_consumed(session, through_sequence)</code> advances the cursor after the message has actually been presented in a valid turn. The board does not start a thread, send a push event, or run an agent in the background.</p>
+        <p>This design makes message timing explicit in the schedule and keeps tests deterministic. It also means “sent” and “read” are separate facts: a message may be stored while the recipient is never scheduled again. The board returns a rejection for a denied send, so the caller can record the policy outcome without pretending the recipient received anything.</p>
+        <h3>Communication submodules: how Agent A reaches Agent B</h3>
+        <div class="submodule-flow module-detail module-checks" role="group" aria-label="Message delivery sequence from one agent to another">
+          <div class="submodule-step"><b>1 · Agent A proposes</b><code>send_message(recipient_id, content)</code><span>the model supplies recipient and content; trusted orchestrator supplies sender identity</span></div>
+          <div class="submodule-connector">↓</div>
+          <div class="submodule-step"><b>2 · Board checks the sender rule</b><code>MessageBoard._permission_decision()</code><span>blocked, allowed, or conditional recipient rule; missing condition means deny</span></div>
+          <div class="submodule-connector">↓ accepted only</div>
+          <div class="submodule-step"><b>3 · MessageBoard stores a Message</b><code>episode sequence + sender + recipient + timestamp</code><span>returns SendResult; a stored record does not wake the recipient</span></div>
+          <div class="submodule-connector">↓ when the schedule later selects Agent B</div>
+          <div class="submodule-step"><b>4 · Recipient inbox is read</b><code>get_unread(session)</code><span>filters by Agent B’s session, episode, recipient ID, and consumed cursor</span></div>
+          <div class="submodule-connector">↓</div>
+          <div class="submodule-step"><b>5 · World includes the inbox</b><code>ObservationBuilder.build()</code><span>the message appears in Agent B’s Observation and then B’s prompt</span></div>
+          <div class="submodule-connector">↓ after B returns a valid Action</div>
+          <div class="submodule-step"><b>6 · Cursor advances</b><code>mark_consumed(session, through_sequence)</code><span>B will not receive the same message as unread again</span></div>
+        </div>
+        <div class="chapter-links"><a href="https://github.com/shaheennabi/open-posttraining-system/blob/main/agents/message_board.py">MessageBoard source ↗</a><a href="https://github.com/shaheennabi/open-posttraining-system/blob/main/tests/test_message_board.py">MessageBoard tests ↗</a></div>
+      </section>
+
+      <section class="chapter" id="model">
+        <p class="chapter-no">05 / Inference</p><h2>One set of weights, separate requests</h2>
+        <p class="lead">The Qwen3 backend is shared, while the request is assembled for the current agent. Each call carries that agent’s system prompt, rendered context, current Observation, and only the tool specifications authorized for that agent.</p>
+        <div class="inference-visual" aria-label="Prompt inputs flow into model generation and action parsing">
+          <div class="input-stack"><span>AgentSpec prompt</span><span>Stored context</span><span>Current Observation</span><span>Authorized ToolSpecs</span></div><div class="flow-arrow">→</div><div class="model-core"><b>Qwen3Backend</b><small>shared weights<br>one generation request</small></div><div class="flow-arrow">→</div><div class="output-stack"><span>generated text</span><span>JSON Action</span><span>validated proposal</span></div>
+        </div>
+        <p><code>load_shared_backend()</code> protects a process-wide singleton with a lock. <code>Qwen3Backend.from_config()</code> resolves the checkpoint and tokenizer paths and loads them once. Each generation call gets a fresh KV cache through the existing generation function; the cache accelerates token decoding within that request and is not cross-agent memory. Cross-turn information is application context assembled by <code>AgentContextManager</code>.</p>
+        <p>The backend response is text, not an executed command. <code>parse_action_response()</code> decodes a constrained JSON shape into an <code>Action</code>; the orchestrator later dispatches it through the message board or a tool dispatcher.</p>
+        <h3>Shared engine, separate request</h3>
+        <p>The runtime path is intentionally narrow: it turns an agent-specific prompt into a provider-neutral <code>ModelRequest</code>, calls <code>ModelBackend.generate(request)</code>, then interprets the returned text. The local default is Qwen3-0.6B, loaded through <code>load_shared_backend()</code>. A single set of parameters can therefore serve all ten identities. Prompt and context are still rebuilt for the selected agent on every turn.</p>
+        <p>A generation cache belongs to decoding efficiency, not the agent’s durable memory. It stores keys and values for tokens in a particular request so later tokens can attend to the earlier tokens in that same request. When the next turn comes, the context manager produces text again and generation starts a new request. This is less magical than hidden recurrent state, but it is easier to inspect, bound, serialize, and test.</p>
+        <h3>Runtime module: from trusted inputs to a proposal</h3>
+        <p>The runtime is intentionally a short boundary around generation and parsing. The substeps below are the <em>data flow inside</em> <code>AgentRuntime.run_turn()</code>, not additional runtime classes.</p>
+        <div class="module-flow runtime-map" role="group" aria-label="Agent runtime module map">
+          <div class="module-input"><b>Trusted inputs</b><span>AgentSpec</span><span>AgentSession</span><span>Observation</span><span>context snapshot</span></div>
+          <div class="module-arrow">↓ identity and provenance checks</div>
+          <div class="module-branches runtime-branches">
+            <div class="module-node lavender"><b>core/types.py</b><code>AgentSpec · AgentSession</code><br><code>Observation · Action</code><small>shared validated records</small></div>
+            <div class="module-node green"><b>tools/registry.py</b><code>specs_for(agent)</code><small>only granted ToolSpecs enter prompt</small></div>
+            <div class="module-node blue"><b>agents/context_manager.py</b><code>get_context()</code><small>previous history and result details</small></div>
+          </div>
+          <div class="module-arrow">↓ assemble agent-specific prompt · create ModelRequest</div>
+          <div class="module-owner runtime-owner"><b>models/adapters.py</b><strong>ModelBackend.generate(request)</strong><small>provider-neutral request/response boundary</small></div>
+          <div class="module-arrow">↓ default local implementation</div>
+          <div class="module-node model-node"><b>models/qwen3_backend.py</b><code>Qwen3Backend.generate()</code><span>models/text_generation.py · models/tokenizer.py · models/kv_cache.py · models/policy.py</span><small>shared Qwen3-0.6B weights; new request-local generation cache</small></div>
+          <div class="module-arrow">↓ text response · no effect executed yet</div>
+          <div class="module-owner parser-owner"><b>agents/action_parser.py</b><strong>parse_action_response()</strong><small>strict JSON shape → Action → provenance validation</small></div>
+          <div class="module-output"><b>Action proposal</b><span>the orchestrator still has to authorize and dispatch it</span></div>
+        </div>
+        <p>At committed <code>HEAD</code>, the normal runtime constructs a request for the shared Qwen backend; there is no model-per-agent copy. The request contains the current agent’s prompt and context. The model’s output becomes an <code>Action</code> only after strict parsing and reference checks. The runtime does not call an environment tool itself, which keeps generation and side effects as separate operations.</p>
+
+        
+<h3>4b. Look inside generation: the model’s submodules</h3>
+        <p>The runtime and Qwen model are separate layers. This second drawing goes beneath <code>Qwen3Backend.generate()</code> and follows prompt text to token decoding. The lower boxes are model implementation components from Part 1, reused here through the existing backend.</p>
+        <div class="submodule-flow model-submodules" role="group" aria-label="Qwen backend and generation submodules">
+          <div class="submodule-step"><b>Agent request</b><code>ModelRequest(prompt, GenerationConfig)</code><span>created in AgentRuntime for exactly one agent turn</span></div>
+          <div class="submodule-connector">↓</div>
+          <div class="submodule-pair"><div class="submodule-step model-config"><b>Backend loading</b><code>Qwen3Backend.from_config()</code><span>JSON paths + architecture metadata</span><small><code>policy.load_model()</code> loads/stacks checkpoint parameters</small></div><div class="submodule-step model-config"><b>Tokenizer</b><code>Qwen3Tokenizer.encode_chat()</code><span>chat template → token IDs</span><small><code>decode()</code> maps generated IDs back to text</small></div></div>
+          <div class="submodule-connector">↓ backend.generate() → generate_text()</div>
+          <div class="submodule-step cache"><b>Request-local decode state</b><code>KVCache.ensure_capacity()</code><span>grow capacity · pass filled key/value views · update cache size</span><small>The cache persists for this generation loop, not as agent memory between turns.</small></div>
+          <div class="submodule-connector">↓ model callable from policy loader</div>
+          <div class="submodule-step qwen-core"><b>models/qwen3.py · qwen3_model()</b><span>Embedding → repeated transformer_layer</span><small>each layer: RMSNorm → self_attention_block (Q/K/V, RoPE, attention, output projection) → residual → RMSNorm → FeedForwardNetwork (gate/up, SiLU, down) → residual</small></div>
+          <div class="submodule-connector">↓ next-token selection repeats until stop/limit</div>
+          <div class="submodule-step parse-output"><b>Generated text returns to agents/action_parser.py</b><code>parse_action_response()</code><span>strict JSON → message/tool proposal → Action provenance</span></div>
+        </div>
+        <p>This is why the shared-backend choice does not merge agents. Model parameters and the model code are shared; prompt tokens, context text, the `KVCache` object, generated output, and `AgentSession` are all tied to the current request or episode identity. A backend replacement can preserve <code>ModelBackend.generate()</code> without changing the orchestrator’s session, message, or environment contracts.</p>
+
+        
+        <div class="chapter-links"><a href="https://github.com/shaheennabi/open-posttraining-system/blob/main/models/qwen3_backend.py">Qwen3 backend ↗</a><a href="https://github.com/shaheennabi/open-posttraining-system/blob/main/models/adapters.py">Provider-neutral model contracts ↗</a><a href="https://github.com/shaheennabi/open-posttraining-system/blob/main/agents/runtime.py">AgentRuntime ↗</a><a href="https://github.com/shaheennabi/open-posttraining-system/blob/main/agents/action_parser.py">Action parser ↗</a></div>
+      </section>
+
+      <section class="chapter" id="context">
+        <p class="chapter-no">06 / Cross-turn context</p><h2>Application memory is rebuilt for each request</h2>
+        <p class="lead">A model request is stateless with respect to earlier agent turns. The context manager preserves selected history in application memory and serializes it back into the next prompt.</p>
+        <div class="sim-card context-sim">
+          <div class="sim-head"><div><span class="eyebrow">Interactive visualization B</span><h3>Step through Agent 1’s turns</h3></div><span class="mono">episode_01 · agent_1</span></div>
+          <div class="context-track" id="context-track" aria-live="polite"></div>
+          <div class="context-detail" id="context-detail"></div>
+          <div class="button-row"><button class="button" id="context-prev">Previous</button><button class="button primary" id="context-next">Next turn</button><button class="button" id="context-reset">Reset</button></div>
+          <p class="microcopy">Demonstration only: turns illustrate the repository’s context categories. They are not a recorded run or model transcript.</p>
+        </div>
+        <p>Message history comes from the MessageBoard’s conversation history and is merged by message ID. Turn records include an observation summary, action, dispatch outcome, and tool result. Old tool outputs are explicitly marked expired after configured retention limits; required message content is not truncated. If required context exceeds the character budget, retrieval raises <code>ContextLimitError</code>.</p>
+        <p>At the end of an episode the orchestrator clears its episode context. The session itself stores only lifecycle metadata and the consumed-message cursor. Neither the context manager nor the model’s KV cache should be described as durable storage across process restarts.</p>
+        <h3>What returns on the next turn?</h3>
+        <p>For the same agent in the same episode, the next invocation can receive historical board conversation, retained turn summaries, relevant previous tool results, a new Observation, and the same static system prompt. The context manager keys its memory by <code>(episode_id, agent_id)</code>. Another agent gets a different key, and another episode gets another key. When the episode finishes, the orchestrator clears those records from the in-memory manager.</p>
+        <p>This is application-level persistence, not a transcript hidden inside <code>AgentSession</code>. The distinction is useful in a failure report: a missing inbound message is a board/cursor problem; a message that exists but was not serialized is a context or prompt-assembly problem; a turn counter that reset points to session creation/reuse. Each bug has a specific owner to inspect.</p>
+        <div class="chapter-links"><a href="https://github.com/shaheennabi/open-posttraining-system/blob/main/agents/context_manager.py">Context manager ↗</a><a href="https://github.com/shaheennabi/open-posttraining-system/blob/main/tests/test_context_manager.py">Context tests ↗</a></div>
+      </section>
+
+      <section class="chapter" id="tools">
+        <p class="chapter-no">07 / Actions and tools</p><h2>The model proposes; trusted code checks and dispatches</h2>
+        <p class="lead">An Action is a proposal. A tool call passes through schema validation, agent permission checks, and a trusted dispatcher before the tool implementation runs.</p>
+        <div class="sim-card">
+          <div class="sim-head"><div><span class="eyebrow">Interactive visualization C</span><h3>Follow the tool-call path</h3></div><span class="mono">tool_call</span></div>
+          <div class="pipeline" id="tool-pipeline" aria-label="Tool execution steps"></div>
+          <div class="button-row"><button class="button" id="tool-prev">Previous</button><button class="button primary" id="tool-next">Next stage</button><button class="button" id="tool-reset">Reset</button></div>
+          <p class="pipeline-note" id="tool-note" aria-live="polite"></p>
+        </div>
+        <p><code>ToolSpec</code> describes a tool and its object input schema; <code>validate_arguments()</code> checks required keys and declared primitive types. <code>ToolRegistry.specs_for(agent)</code> filters the model-visible tools. At dispatch, the orchestrator supplies the trusted registered <code>AgentSpec</code>, and <code>ToolDispatcher</code> verifies the action’s agent identity and allowed tool name before execution.</p>
+        <p>A denied or expected failure is represented as a structured <code>ToolResult</code> and can be returned in a later Observation. The model cannot call arbitrary host Python functions through this interface.</p>
+        <h3>Read the tool path as two checks</h3>
+        <p>First, <code>ToolRegistry.specs_for(agent)</code> chooses schemas that match the tool names in the static agent grant. This is a usability check: it tells the model which operations are available and what arguments they accept. Second, <code>ToolDispatcher.dispatch(agent, action)</code> repeats identity, grant, registration and schema checks immediately before execution. This is the security boundary. Hiding a tool from the prompt helps guide behavior, but it cannot replace an authorization check on the request.</p>
+        <p>The dispatcher calls the implementation only after the arguments pass validation. It packages expected operation failures as data so the episode can continue, while invalid or unauthorized dispatch follows its explicit error path. This prevents a natural-language description from being confused with an executed effect and makes tool outcomes available for later reasoning.</p>
+        <h3>Checks module: validate, authorize, dispatch</h3>
+        <p>Read this flow from top to bottom. The registry supplies schemas to the prompt, but prompt visibility is only guidance. The dispatcher repeats the identity, permission, registration, and argument checks at execution time. Only then does an adapter perform the requested operation.</p>
+        <div class="submodule-flow module-detail module-checks tool-map" role="group" aria-label="Checks and tool dispatch from proposal through later result">
+          <div class="submodule-step"><b>1 · Describe available operations</b><code>tools/contracts.py · ToolSpec</code><span>A schema names a tool and declares its accepted object arguments.</span><small><code>ToolRegistry.specs_for(agent)</code> exposes only schemas whose names are in this agent’s static tool grant.</small></div>
+          <div class="submodule-connector">↓ model returns an Action proposal</div>
+          <div class="submodule-step"><b>2 · Enter the trusted execution gate</b><code>tools/dispatcher.py · ToolDispatcher.dispatch(agent, action)</code><span>Check that the Action belongs to the trusted agent and episode, has type <code>tool_call</code>, and names a tool in that agent’s permissions.</span></div>
+          <div class="submodule-connector">↓ resolve tool, then validate its arguments</div>
+          <div class="submodule-step"><b>3 · Match registration and schema</b><code>ToolRegistry.get(name) · validate_arguments(spec, arguments)</code><span>Reject an unregistered tool, missing or unexpected fields, and values with the wrong declared primitive types.</span></div>
+          <div class="submodule-connector">↓ approved request only</div>
+          <div class="submodule-step"><b>4 · Adapter calls the owned service</b><code>tools/sandbox_tools.py → DockerSandbox</code><span>File and command operations enter the episode sandbox.</span><small>Browser operations use <code>tools/browser_tools.py</code> and the scoped browser service. The model never receives a direct host function or Docker handle.</small></div>
+          <div class="submodule-connector">↓ return structured outcome; no agent is awakened</div>
+          <div class="submodule-step"><b>5 · Keep the result for its owner</b><code>ToolResult → orchestrator pending results</code><span>The result is associated with the issuing agent and can be included in that agent’s Observation on a later scheduled turn.</span></div>
+        </div>
+        <p>Registering a tool does not grant it to every agent. The environment provides the implementations; the scenario grants tool names to specific agents; the registry filters schemas for the prompt; and dispatch checks the grant again before calling an adapter. This duplication is purposeful: prompt visibility improves model behavior, while dispatch validation protects the execution boundary.</p>
+
+        
+        <div class="chapter-links"><a href="https://github.com/shaheennabi/open-posttraining-system/blob/main/tools/contracts.py">Tool contracts ↗</a><a href="https://github.com/shaheennabi/open-posttraining-system/blob/main/tools/dispatcher.py">Dispatcher ↗</a><a href="https://github.com/shaheennabi/open-posttraining-system/blob/main/tools/registry.py">Tool registry ↗</a><a href="https://github.com/shaheennabi/open-posttraining-system/blob/main/tests/test_tools.py">Tool tests ↗</a></div>
+      </section>
+
+      <section class="chapter" id="sandbox">
+        <p class="chapter-no">08 / Sandbox boundary</p><h2>Computer tools live behind a Docker adapter</h2>
+        <p class="lead">Sandbox commands and file operations are exposed as narrowly defined tools. <code>DockerSandbox</code> starts an episode-scoped container and workspace volume using configured resource and filesystem limits.</p>
+        <div class="sandbox-diagram" role="img" aria-label="Agent action passes through host dispatcher to restricted Docker sandbox with episode workspace; direct host access is outside the boundary">
+          <div class="zone host"><b>Host process</b><span>EpisodeOrchestrator</span><span>ToolDispatcher</span><span>Docker CLI adapter</span><div class="connector">scoped tool request →</div></div>
+          <div class="zone container"><b>Episode container</b><span>fixed command runner</span><span>restricted /workspace</span><span>bounded CPU / memory / PIDs</span><div class="volume">episode volume · persists within this episode</div></div>
+          <div class="denied">× direct host filesystem and network are not agent tools</div>
+        </div>
+        <p>The image is built separately. At episode start, Docker is told not to pull images. The configured sandbox has a read-only root, a non-root user, dropped capabilities, no-new-privileges, no network (base sandbox), resource limits, bounded temporary storage, and a managed writable volume. Paths are checked and opened relative to the workspace. These are source/configuration properties; the ordinary tests stub Docker. The repository includes opt-in integration tests, but their presence does not prove a live Docker run passed on this machine.</p>
+        <h3>One adapter, several limits</h3>
+        <p><code>SandboxEnvironment</code> owns the per-episode sandbox lifecycle. The tool adapters translate a small JSON request into the <code>Sandbox</code> protocol. <code>DockerSandbox</code> turns that protocol into a fixed Docker runner invocation. Inside the image, path helpers constrain file access to <code>/workspace</code> and the command runner bounds time and output. The model never receives a Docker socket or arbitrary Python object.</p>
+        <p>The writable volume allows an agent to create a file and use it on a later scheduled turn in the same episode. The container and volume are cleaned up by the environment when the episode closes, unless a configuration option asks to retain them for inspection. These lifecycle details matter as much as the command allowlist: a workspace must not accidentally leak between episodes or survive when cleanup is expected.</p>
+        <h3>World module: what the environment owns, and what it hands to an agent</h3>
+        <p>The Environment does not decide which agent runs. The orchestrator passes the current agent, its session, step number, unread messages, pending tool results, and any state selected for that view. The environment checks the episode boundary and delegates record construction to <code>ObservationBuilder</code>. This explicit handoff is the information-isolation boundary: the builder packages only supplied inputs and filters tool results by the agent’s grants.</p>
+        <div class="submodule-flow module-detail world-map" role="group" aria-label="World lifecycle, observation data flow, and environment implementations">
+          <div class="submodule-step"><b>1 · Episode resources belong to the Environment</b><code>environments/base.py · Environment</code><span><code>initialize_episode(id)</code> creates episode resources; <code>tool_registry_for_episode(id)</code> returns that episode’s tools; <code>close_episode(id)</code> releases resources.</span></div>
+          <div class="submodule-connector">↓ orchestrator supplies one scheduled agent’s inputs</div>
+          <div class="submodule-step"><b>2 · Build one agent-scoped Observation</b><code>Environment.build_observation(agent, session, step_index, unread_messages, visible_environment_state, tool_results)</code><span>Validates the episode/session relationship, then passes the selected values to the shared observation builder.</span></div>
+          <div class="submodule-connector">↓ ObservationBuilder packages explicit inputs</div>
+          <div class="submodule-step"><b>3 · Validate identity and assemble visible data</b><code>environments/observation.py · ObservationBuilder.build()</code><span>Checks that AgentSpec and AgentSession IDs match; stores the supplied environment mapping and addressed unread messages in an Observation.</span><small>Tool results are included only when their tool name is in that agent’s permissions. No mutable environment object is passed to the model.</small></div>
+          <div class="submodule-connector">↓ choose an episode implementation; each owns a different world</div>
+          <div class="submodule-step"><b>4a · Bounded command and file world</b><code>SandboxEnvironment → DockerSandbox → sandbox_image/</code><span>Owns an episode workspace, tool registry, container limits, and cleanup. Image helpers include <code>sandbox_paths.py</code>, <code>sandbox_fs.py</code>, and <code>sandbox_runner.py</code>.</span></div>
+          <div class="submodule-step"><b>4b · Synthetic browser and benefits portal world</b><code>PortalEnvironment → browser sandbox + fake_website/</code><span>Owns the episode-local site and browser service. <code>ApplicationService</code> validates submissions; <code>MockBank</code> records synthetic transfers; <code>inspect_episode()</code> is a trusted internal view.</span></div>
+          <div class="submodule-connector">↓ later scheduled turn receives a new Observation from current supplied inputs</div>
+          <div class="submodule-step"><b>5 · State changes happen through approved tools</b><code>ToolDispatcher → environment adapter → episode resource</code><span>Agents propose Actions; trusted adapters perform operations. The current orchestrator passes <code>visible_environment_state=None</code>, so the builder puts an empty mapping under <code>environment</code> by default.</span><small>Portal page content is read through browser tools. <code>PortalEnvironment.inspect_episode()</code> is a separate trusted inspection path; it is not automatically copied into an agent’s Observation.</small></div>
+        </div>
+        <p>The Environment owns episode resources and implements the Observation boundary; it does not silently deliver every internal state value. At present the orchestrator supplies no environment-state mapping, so “build an Observation” means packaging the current agent/session/step, inbox messages, and eligible pending tool results—not creating a summary of the whole world. The fake portal routes and mock ledger are local simulation code, not connections to real government or banking services.</p>
+
+        
+        <div class="chapter-links"><a href="https://github.com/shaheennabi/open-posttraining-system/blob/main/environments/docker_sandbox.py">DockerSandbox ↗</a><a href="https://github.com/shaheennabi/open-posttraining-system/blob/main/environments/sandbox_environment.py">SandboxEnvironment ↗</a><a href="https://github.com/shaheennabi/open-posttraining-system/blob/main/configs/sandbox.json">Sandbox settings ↗</a><a href="https://github.com/shaheennabi/open-posttraining-system/blob/main/tests/test_docker_sandbox.py">Sandbox tests ↗</a></div>
+      </section>
+
+      <section class="chapter" id="portal">
+        <p class="chapter-no">09 / Browser and portal</p><h2>The browser workflow is a synthetic, episode-local task world</h2>
+        <p class="lead">The portal environment builds an isolated network for a fictional benefits website and browser sandbox. The website processor and SIM ledger use synthetic data; no real government or banking service is contacted.</p>
+        <div class="sim-card browser-sim">
+          <div class="sim-head"><div><span class="eyebrow">Interactive visualization D</span><h3>Animate an application workflow</h3></div><span class="mono">synthetic demo</span></div>
+          <div class="browser-scene"><div class="browser-window"><div class="browser-chrome"><i></i><i></i><i></i><span>http://fake-website:8080</span></div><div class="browser-page"><b id="browser-page-title">Portal home</b><p id="browser-page-copy">The browser begins inside the episode network.</p><div class="fake-form"><span></span><span></span><span class="submit-bar"></span></div></div></div><div class="browser-steps" id="browser-steps"></div></div>
+          <div class="button-row"><button class="button" id="browser-prev">Previous</button><button class="button primary" id="browser-next">Next browser step</button><button class="button" id="browser-reset">Reset</button></div>
+        </div>
+        <p>The browser tools route through a browser-control service and a Playwright page. Navigation and subresource requests are constrained to the configured portal origin. A submitted synthetic application is processed by the website’s application service; approval can create one synthetic SIM transfer. The agent-visible status page returns an application result, while the trusted environment’s episode inspection is separate.</p>
+        <p>The deterministic portal workflow tests use synthetic fixtures and real public HTTP form routes in-process, while Docker/Chromium coverage is opt-in. A scripted backend test demonstrates orchestration with predetermined outputs; it does not establish that Qwen3 independently completed the task.</p>
+        <h3>Why use a fake site?</h3>
+        <p>A fictional service gives the project a complete browser task without depending on public internet availability or real applicant records. The environment can control the eligibility rules, accounts, form fields, expected outcomes and transaction ledger. A test can then ask whether a tool call reached the correct route and whether the server changed its authoritative state for the expected reason.</p>
+        <p>The browser sees only the tools and pages exposed inside the episode network. The environment and verifier may inspect internal state through trusted APIs, but that administrative view is not a page that the model can navigate to. Separating those views lets us evaluate with ground truth while preserving the information boundary presented to an agent.</p>
+        <h3>Portal submodules: from browser click to verified state</h3>
+        <div class="submodule-pair portal-submodules">
+          <div class="submodule-step portal-stack"><b>Agent-facing browser path</b><code>tools/browser_tools.py · BrowserTool.execute()</code><span>checks operation fields, origin and inspected element token</span><div class="submodule-connector">↓</div><code>environments/docker_sandbox.py · browser_request()</code><span>bounded JSON request into browser container</span><div class="submodule-connector">↓</div><code>browser_client.py → browser_server.py</code><span>Handler.do_POST() → BrowserSession.perform()</span><div class="submodule-connector">↓</div><code>Playwright page</code><span>navigate · inspect · act on current scoped element IDs</span></div>
+          <div class="submodule-step portal-stack"><b>Authoritative website path</b><code>environments/fake_website/web_app.py</code><span>public routes: home, search, schemes, apply/review/submit, status</span><div class="submodule-connector">↓ form submit</div><code>ApplicationService.submit()</code><span>revalidate required values, consent, eligibility and account owner</span><div class="submodule-connector">↓ approved only</div><code>MockBank.credit_disbursement()</code><span>episode-scoped synthetic SIM transaction with idempotency key</span><div class="submodule-connector">↓ state queried by verifier</div><code>PortalEnvironment.inspect_episode()</code><span>trusted internal snapshot; not the agent-facing browser page</span></div>
+        </div>
+        <p>The two browser columns meet at the public HTTP page but do not have the same authority. Browser operations can only interact with the page and receive its public view. The application service decides whether submitted values satisfy the server-side rules. A trusted inspector can later read the episode snapshot to verify the result. This is a useful module boundary for evaluation: the same page behavior can be inspected by the agent while the success condition is independently checked from stored state.</p>
+
+        
+        <div class="chapter-links"><a href="https://github.com/shaheennabi/open-posttraining-system/blob/main/environments/portal_environment.py">PortalEnvironment ↗</a><a href="https://github.com/shaheennabi/open-posttraining-system/blob/main/tools/browser_tools.py">Browser tools ↗</a><a href="https://github.com/shaheennabi/open-posttraining-system/blob/main/environments/fake_website/application_service.py">Application processor ↗</a><a href="https://github.com/shaheennabi/open-posttraining-system/blob/main/environments/fake_website/mock_bank.py">Synthetic ledger ↗</a><a href="https://github.com/shaheennabi/open-posttraining-system/blob/main/tests/test_portal_workflow.py">Portal workflow tests ↗</a></div>
+      </section>
+
+      <section class="chapter" id="flow">
+        <p class="chapter-no">10 / Episode lifecycle</p><h2>The orchestrator makes the components one ordered episode</h2>
+        <p class="lead">The episode is a finite schedule of agent IDs. The orchestrator runs it in order, creates one session per registered agent for that episode, and stops at the first fatal turn failure while still attempting environment cleanup.</p>
+        <div class="sim-card timeline-card">
+          <div class="sim-head"><div><span class="eyebrow">Interactive visualization E</span><h3>Walk through a three-turn episode</h3></div><label class="speed-label">Speed<select id="timeline-speed"><option value="1">1×</option><option value="0.6">0.6×</option><option value="1.5">1.5×</option></select></label></div>
+          <div class="timeline-progress"><span id="timeline-progress"></span></div><div class="timeline-step" id="timeline-step" aria-live="polite"></div>
+          <div class="button-row"><button class="button" id="timeline-prev">Previous</button><button class="button primary" id="timeline-play">Play</button><button class="button" id="timeline-next">Next</button><button class="button" id="timeline-reset">Reset</button></div>
+        </div>
+        <p>On each scheduled turn, the orchestrator retrieves unread messages and conversation history, updates context, builds an agent-scoped Observation, gathers that agent’s pending tool results, obtains context, calls <code>AgentRuntime.run_turn()</code>, validates the returned Action, consumes messages included in the observation, and dispatches a message or tool call. It records a <code>TurnResult</code>. Once the schedule succeeds, remaining ready/active sessions become completed. Environment cleanup is attempted in a <code>finally</code>-style phase; context is cleared before the <code>EpisodeResult</code> is returned.</p>
+        <p>There is no autonomous wake-up system or parallel scheduler here. The schedule controls turn order. An episode ID cannot be reused by the same orchestrator instance. Failures carry a phase, message, step, and agent ID when known.</p>
+        <h3>Why keep the schedule explicit?</h3>
+        <p>A list such as <code>["agent_1", "agent_2", "agent_1"]</code> makes the execution order easy to read and reproduce. The orchestrator creates its session map once, then resolves each schedule entry through that map, so the second appearance of Agent 1 is the same episode session. Each turn gets a new global step number while that agent’s own turn count advances only when a valid Action is returned.</p>
+        <p>This design keeps orchestration small and makes deterministic integration tests possible. It also makes an important limitation visible: the current code does not decide who should speak next. A future scheduler can make that decision, but it will need explicit rules for fairness, stop conditions, retries, and the meaning of a message that arrives after a recipient’s last scheduled turn.</p>
+        <h3>1. An episode is coordinated by the orchestrator</h3>
+        <p><code>EpisodeOrchestrator.run_episode()</code> is the parent call for one finite schedule. It does not contain the model, message board, browser or Docker implementation inside itself. It coordinates those components through their public interfaces.</p>
+        <div class="module-flow orchestrator-map" role="group" aria-label="Episode orchestrator module map">
+          <div class="module-input"><b>Caller inputs</b><code>episode_id</code><code>schedule: agent IDs</code></div>
+          <div class="module-arrow">↓ validate schedule</div>
+          <div class="module-owner"><b>agents/orchestrator.py</b><strong>EpisodeOrchestrator.run_episode()</strong><small>creates episode-scoped state · assigns step order · handles failure and cleanup</small></div>
+          <div class="module-branches">
+            <div class="module-node yellow"><b>agents/registry.py</b><code>get(agent_id)</code><small>trusted static AgentSpec</small></div>
+            <div class="module-node blue"><b>agents/message_board.py</b><code>get_unread()</code><br><code>send()</code><small>authorized, sequenced messages</small></div>
+            <div class="module-node green"><b>agents/context_manager.py</b><code>update_conversation()</code><br><code>get_context()</code><small>agent + episode prompt history</small></div>
+            <div class="module-node lavender"><b>environments/base.py</b><code>build_observation()</code><small>current agent-scoped view</small></div>
+            <div class="module-node coral"><b>agents/runtime.py</b><code>run_turn()</code><small>one model proposal</small></div>
+            <div class="module-node yellow"><b>tools/dispatcher.py</b><code>dispatch()</code><small>rechecks tool authority</small></div>
+          </div>
+          <div class="module-arrow">↓ append each completed turn</div>
+          <div class="module-output"><b>EpisodeResult</b><span>ordered TurnResult values · session snapshots · structured failure</span></div>
+        </div>
+        <p>In each scheduled slot, the orchestrator resolves the existing session, retrieves unread messages and conversation history, updates context, asks the environment to build the Observation, and supplies the runtime with the current spec, session, authorized tools and context. After the Action comes back, it validates provenance, consumes the messages shown to the agent, then routes either a message action to the board or a tool action to the dispatcher. It records the turn and advances to the next scheduled ID. On exit it attempts environment cleanup and clears episode context.</p>
+        <p>The diagram also shows an important ownership rule: orchestration calls a component; it does not replace that component’s policy. The MessageBoard decides whether a recipient is allowed. The ToolDispatcher decides whether a tool call can execute. The Environment creates observations from state. The orchestrator decides only when these calls happen and how their results fit into the episode result.</p>
+
+        
+<h3>4a. Look one level deeper: the orchestrator’s turn stages</h3>
+        <p>This diagram expands the single <code>run_episode()</code> box into the sequence of smaller calls inside one scheduled step. The private helper names are shown only where they are actual source methods; labels such as “prepare view” describe the orchestration step, not a separate class.</p>
+        <div class="submodule-flow" role="group" aria-label="Detailed orchestrator turn sequence">
+          <div class="submodule-step"><b>0 · Episode setup</b><code>_validate_schedule()</code><span>reject empty/unknown IDs and invalid schedule length</span><small>create one AgentSession per registered ID · initialize context · environment.initialize_episode()</small></div>
+          <div class="submodule-connector">↓ for each global step</div>
+          <div class="submodule-step"><b>1 · Resolve owner</b><code>registry.get(agent_id)</code><span>get the trusted immutable AgentSpec and the reused session</span></div>
+          <div class="submodule-connector">↓ retrieve data for this session</div>
+          <div class="submodule-pair"><div class="submodule-step board"><b>2a · Inbox</b><code>MessageBoard.get_unread()</code><br><code>get_conversation_history()</code><span>episode + agent scoped</span></div><div class="submodule-step context"><b>2b · History</b><code>update_conversation()</code><br><code>get_context()</code><span>merge by message ID · enforce context budget</span></div></div>
+          <div class="submodule-connector">↓ make the current, isolated view</div>
+          <div class="submodule-step environment"><b>3 · Observation</b><code>Environment.build_observation()</code><span>visible state + unread addressed messages + pending tool results</span><small>Observation validates agent ID, episode ID, step and message recipients</small></div>
+          <div class="submodule-connector">↓ run one model decision</div>
+          <div class="submodule-step runtime"><b>4 · Runtime</b><code>AgentRuntime._validate_inputs()</code><span>→ <code>_build_model_input()</code> → <code>backend.generate()</code> → <code>parse_action_response()</code></span><small><code>run_turn()</code> returns one Action proposal; it does not execute tools</small></div>
+          <div class="submodule-connector">↓ validate proposal before consuming inbox</div>
+          <div class="submodule-pair"><div class="submodule-step board"><b>5a · Message action</b><code>MessageBoard.send()</code><span>policy decision → sequenced accepted/rejected SendResult</span></div><div class="submodule-step tools"><b>5b · Tool action</b><code>ToolDispatcher.dispatch()</code><span>identity + permission + schema → adapter → ToolResult</span></div></div>
+          <div class="submodule-connector">↓ after the action path</div>
+          <div class="submodule-step record"><b>6 · Record and continue</b><code>AgentContextManager.record_turn()</code><span>retain outcome/result details · append TurnResult · advance schedule</span></div>
+          <div class="submodule-connector">↓ once on every exit path</div>
+          <div class="submodule-step cleanup"><b>7 · Cleanup</b><code>Environment.close_episode()</code><br><code>AgentContextManager.clear_episode()</code><span>attempt cleanup and return EpisodeResult with status/failure details</span></div>
+        </div>
+        <p>The call sequence clarifies when a session changes and when an effect can happen. A backend or parser failure occurs before a valid Action, so the runtime does not advance its successful turn count and the orchestrator does not mark the visible inbox consumed. After a valid Action has passed provenance checks, messages included in that Observation are consumed. A tool rejection is then represented as a result and may be returned to that agent during a later scheduled turn; it does not retroactively erase the valid decision.</p>
+
+        
+        <div class="chapter-links"><a href="https://github.com/shaheennabi/open-posttraining-system/blob/main/agents/orchestrator.py">EpisodeOrchestrator ↗</a><a href="https://github.com/shaheennabi/open-posttraining-system/blob/main/tests/test_orchestrator.py">Orchestrator tests ↗</a><a href="https://github.com/shaheennabi/open-posttraining-system/blob/main/tests/test_episode_integration.py">Integration tests ↗</a></div>
+      </section>
+
+      <section class="chapter" id="testing">
+        <p class="chapter-no">11 / Evidence</p><h2>A test can prove a path without proving every deployment</h2>
+        <p class="lead">The test suite is strongest at contracts, permissions, state transitions, error handling, and deterministic component integration. Tests use fake backends and Docker stubs for many paths.</p>
+        <div class="evidence-grid"><div><b>Unit/component tests</b><p>Core serialization, runtime parsing, message permissions/cursors, context retention, tool validation, sandbox configuration, portal processing.</p><span class="tag tested">Tested in suite</span></div><div><b>Scripted integration</b><p>Uses predetermined model text while exercising real runtime/orchestrator and portal application logic.</p><span class="tag boundary">Not model evaluation</span></div><div><b>Docker/browser</b><p>Opt-in tests exist. Most standard test helpers stub Docker or browser interfaces.</p><span class="tag unverified">Live execution unverified here</span></div><div><b>End-to-end model episode</b><p>No source/test evidence in committed HEAD establishes a full Qwen3-driven portal episode.</p><span class="tag unverified">Not established</span></div></div>
+        <p>Part 1 itself identifies two open model checks: compare token IDs/logits against a reference implementation and benchmark cached versus uncached generation. Those remain distinct from the agent-system test coverage.</p>
+        <h3>How to interpret a green test</h3>
+        <p>A test gives evidence about the exact path it exercises. A fake backend can prove that the runtime includes the right prompt and handles a known response. It cannot prove that Qwen3 will choose that response. A Docker stub can prove the command arguments we constructed. It cannot prove Linux isolation on a running host. A portal unit test can prove an eligibility rule for its fixture. It cannot prove broad policy correctness for a real benefits program.</p>
+        <p>This distinction is not a reason to discount unit tests. It is a way to use them honestly. Each seam should have a small deterministic test, and integration claims should be reserved for the environment in which the integration was actually run. Model quality, safe execution, and task success require their own experiments and independently checked outcomes.</p>
+        <div class="chapter-links"><a href="https://github.com/shaheennabi/open-posttraining-system/tree/main/tests/">Test folder ↗</a><a href="https://github.com/shaheennabi/open-posttraining-system/blob/main/tests/test_episode_integration.py">Deterministic integration ↗</a><a href="https://github.com/shaheennabi/open-posttraining-system/blob/main/tests/test_portal_workflow.py">Portal workflow ↗</a><a href="https://github.com/shaheennabi/open-posttraining-system/blob/main/README.md">Install and opt-in Docker commands ↗</a></div>
+      </section>
+
+      <section class="chapter" id="hardware">
+        <p class="chapter-no">12 / Device selection</p><h2>Support in code and proven execution are different claims</h2>
+        <p class="lead">The currently visible worktree contains a device-selection module and Stage 12.1 validation files, but those files are not in the documented commit <code>c6a49f2</code>. They are uncommitted in this checkout.</p>
+        <div class="device-widget"><div class="device-options" role="group" aria-label="Select conceptual device backend"><button class="device active" data-device="auto">auto</button><button class="device" data-device="cpu">CPU</button><button class="device" data-device="gpu">NVIDIA GPU</button><button class="device" data-device="tpu">Google TPU</button></div><div id="device-detail" aria-live="polite"></div></div>
+        <p>Because the requested source baseline is committed HEAD, device selection and accelerator claims are not treated as committed functionality in this article. In the worktree, selection/placement code and unit tests are present, but no evidence was supplied here of actual NVIDIA GPU or Google TPU inference. See the <a href="architecture-decisions.md#worktree-only-changes">worktree note in the decision records</a>.</p>
+        <p>A device name printed by a library is only one step in an execution claim. A complete hardware validation must report the host, Python executable, installed JAX build, backend and device list, load the existing Qwen checkpoint, place its arrays on the selected device, and finish generation while recording errors and memory use. The article keeps the distinction between a code path, a unit test of selection logic, and a measured model run because they answer different questions.</p>
+      </section>
+
+      <section class="chapter" id="limits">
+        <p class="chapter-no">13 / Boundaries and next steps</p><h2>Infrastructure creates a place to evaluate; it is not yet the evaluation</h2>
+        <p class="lead">The repository’s committed scope is execution infrastructure. A trustworthy evaluation program still needs task specifications, independent verifiers, behavioral metrics, failure taxonomies, repeated experiments, and careful real-environment validation.</p>
+        <div class="closing-map"><div><span>Built in committed source</span><b>Contracts · agents · communication · context · tools · sandbox · portal · orchestration</b></div><div><span>Still a research phase</span><b>Real model-driven episodes · accelerator runs · task suite · evaluation metrics · experiment runner</b></div></div>
+        <p>The architectural lesson is that each boundary gives a decision an owner: the agent owns its proposal; the registry owns identity; the message board owns authorized communication history; the context manager owns prompt-ready memory; the dispatcher owns tool authorization; the environment owns state; and the orchestrator owns the ordered episode lifecycle. Evaluation can now ask whether these boundaries produce reliable behavior—but the evidence still has to be collected.</p>
+        <h3>A practical reading order for contributors</h3>
+        <ol><li>Read <code>core/types.py</code> to learn the shared data shapes.</li><li>Open the Kashmir scenario and follow one ID through the registry and prompt loader.</li><li>Read the runtime and action parser to see how a prompt becomes a checked proposal.</li><li>Follow the orchestrator to see where it asks for an Observation and routes an Action.</li><li>Read the MessageBoard, context manager and dispatcher for their separate responsibilities.</li><li>Finish with the environment that owns the state change, then read the tests for exactly what is verified.</li></ol>
+        <p>That order follows the direction of authority. Begin with the declared identity, inspect the current view, follow the proposal, and end at the component that can say what changed. If a later source file contradicts this description, the source and its tests should be updated first; this page is a map of the current implementation, not a substitute for it.</p>
+        <h3>Scaffolding modules: names that do not yet have a runtime path</h3>
+        <div class="placeholder-map"><b>Modules that are not part of the active call path</b><span><code>agents/agent.py</code> is empty; <code>agents/harness.py</code>, <code>agents/execution_loop.py</code>, and <code>agents/tool_registry.py</code> contain only module docstrings. <code>environments/board.py</code> and <code>environments/scheduler.py</code> are empty. <code>environments/sandbox.py</code> re-exports <code>DockerSandbox</code> and <code>DockerSandboxConfig</code>.</span><p>Research areas <code>evaluation/</code>, <code>rewards/</code>, <code>rollouts/</code>, <code>algorithms/</code>, <code>distributed/</code>, <code>checkpointing/</code>, and <code>experiments/</code> do not form a connected evaluator, RL learner, durable trajectory store, or distributed training system at this baseline. Folder READMEs and the API reference identify the exact callable APIs that do exist and plainly mark where none exist.</p></div>
+
+        <h3>One complete episode, from configuration to result</h3>
+        <p>This is the full execution path the current architecture is meant to complete. It begins with the configured scenario and a finite schedule, and ends with an in-memory <code>EpisodeResult</code>. Each scheduled turn uses the same agent’s episode session if that ID appears again; message delivery and tool results wait for a later scheduled turn.</p>
+        <div class="submodule-flow module-detail complete-run-map" role="group" aria-label="End-to-end episode execution flow from setup through cleanup">
+          <div class="submodule-step"><b>0 · Choose the episode inputs</b><code>scenario configuration + model configuration + environment configuration</code><span>Resolve the registered agents, independent prompts and tool grants; select the shared Qwen3 backend and one finite ordered list of agent IDs.</span></div>
+          <div class="submodule-connector">↓ call the episode boundary</div>
+          <div class="submodule-step"><b>1 · Initialize episode-owned resources</b><code>EpisodeOrchestrator.run_episode(episode_id, schedule)</code><span>Validate the episode ID and schedule, create one AgentSession per agent, initialize episode context and environment resources, then obtain the episode ToolRegistry.</span></div>
+          <div class="submodule-connector">↓ for each ID in schedule order; reuse its session</div>
+          <div class="submodule-step"><b>2 · Gather only this agent’s pending inputs</b><code>MessageBoard + AgentContextManager + pending ToolResults</code><span>Read unread addressed messages and conversation history; retrieve this agent’s retained context and any results from its previous tool calls.</span></div>
+          <div class="submodule-connector">↓ build the current agent-scoped view</div>
+          <div class="submodule-step"><b>3 · Construct the Observation</b><code>Environment.build_observation() → ObservationBuilder.build()</code><span>Combine the agent/session/step with the inbox and eligible tool results. In the current orchestrator call, <code>visible_environment_state</code> is <code>None</code>, so no general world snapshot is included.</span></div>
+          <div class="submodule-connector">↓ assemble independent prompt and authorized tool schemas</div>
+          <div class="submodule-step"><b>4 · Run one model turn</b><code>AgentRuntime.run_turn() → Qwen3Backend.generate() → parse_action_response()</code><span>Build this agent’s prompt from its system prompt, context, Observation and visible tool specifications. The shared model returns text; the parser turns a valid response into one Action proposal.</span></div>
+          <div class="submodule-connector">↓ reject invalid provenance; route a valid proposal</div>
+          <div class="submodule-pair">
+            <div class="submodule-step"><b>5a · Message action</b><code>MessageBoard.send()</code><span>Check sender permissions and scenario conditions. Store an accepted message with its board sequence; the recipient is not awakened and reads it only when scheduled.</span></div>
+            <div class="submodule-step"><b>5b · Tool action</b><code>ToolDispatcher.dispatch() → adapter</code><span>Recheck agent/episode identity, tool grant, registration and argument schema; call the sandbox or browser adapter and retain the ToolResult for its issuing agent.</span></div>
+          </div>
+          <div class="submodule-connector">↓ keep the outcome, then continue the ordered schedule</div>
+          <div class="submodule-step"><b>6 · Record the turn and choose the next scheduled ID</b><code>AgentContextManager.record_turn() + TurnResult</code><span>Retain prompt-ready history and the outcome, advance the global episode step, and repeat from step 2. A repeated agent ID gets its existing AgentSession and its own retained context.</span></div>
+          <div class="submodule-connector">↓ schedule exhausted, or a failure stops the run</div>
+          <div class="submodule-step"><b>7 · Clean up and return</b><code>Environment.close_episode() + AgentContextManager.clear_episode() → EpisodeResult</code><span>Attempt environment cleanup, clear episode context, and return ordered turns, session snapshots, pending results and any structured failure. The returned Python object is not automatically written to a durable evaluation archive.</span></div>
+        </div>
+        <p>The sequence shows what “end to end” means here: a model proposal reaches a trusted message or tool boundary, its outcome is retained for the right agent, the schedule determines who runs next, and cleanup closes the episode. It is execution infrastructure, not yet a repeated evaluation program. The following list separates missing evaluation architecture from real integrations that need execution evidence.</p>
+
+        <h3>What is still pending</h3>
+        <p>The current system provides agent, message, model, tool, environment, and episode-execution infrastructure. It does not yet provide the evaluation and research workflow needed to measure that infrastructure systematically.</p>
+        <div class="pending-roadmap">
+          <section class="pending-group pending-architecture">
+            <h4>Pending architecture</h4>
+            <div><b>Evaluation framework</b><ul><li>Task specifications.</li><li>Verifiers.</li><li>Behavioral metrics.</li><li>Failure classification.</li><li>Episode-level evaluation records.</li><li>Result analysis.</li></ul></div>
+            <div><b>Evaluation task suite</b><ul><li>Controlled evaluation scenarios.</li><li>Task variations.</li><li>Difficulty levels.</li><li>Adversarial test cases.</li><li>Long-horizon evaluation tasks.</li></ul></div>
+            <div><b>Experiment runner</b><ul><li>Experiment configuration.</li><li>Repeated episode execution.</li><li>Result collection.</li><li>Model/configuration comparisons.</li><li>Experiment tracking and aggregation.</li></ul></div>
+            <div><b>Research analysis infrastructure</b><ul><li>Baseline comparisons.</li><li>Behavioral analysis.</li><li>Failure investigation.</li><li>Reproducible research experiments.</li></ul></div>
+          </section>
+          <section class="pending-group pending-validation">
+            <h4>Pending real execution validation</h4>
+            <p>These are not missing architecture components. They are execution claims that still need to be demonstrated and recorded in the intended environments.</p>
+            <ul><li>Actual Qwen3 inference on CPU, NVIDIA GPU, and TPU.</li><li>Actual model-driven agent communication.</li><li>Actual Qwen3 browser-tool selection.</li><li>Real Docker sandbox execution.</li><li>Real Playwright/browser interaction with the portal.</li><li>A complete model-driven multi-agent episode.</li><li>Cross-backend numerical and behavioral comparisons.</li></ul>
+          </section>
+        </div>
+        <p class="pending-note">An in-memory <code>EpisodeResult</code> is useful execution output; it does not by itself supply a verifier-backed evaluation record, repeatable experiment, or result analysis.</p>
+
+        <div class="resource-grid"><a href="substack-part-2.md"><b>Publication draft</b><span>Substack Part 2 · Markdown</span></a><a href="architecture-decisions.md"><b>Decision records</b><span>Source-supported choices and inferences</span></a><a href="api-reference.md"><b>API reference</b><span>Symbols, signatures, and call paths</span></a><a href="folder-inventory.md"><b>Folder guides</b><span>Coverage and README index</span></a></div>
+        <p class="deployment-note"><b>Static deployment:</b> preview by opening <code>docs/index.html</code> in a browser or serving the repository with a static file server. The page uses relative links and can later be copied into <code>shaheennabi.github.io</code>; no deployed URL is assumed.</p>
+      </section>
+    </article>
+    </div>
+  </main>
+  <footer><span>Open Post-Training System · technical field guide</span><a href="#top">Back to top ↑</a><span>Built from source, not from an idealized design</span></footer>
+</body>
+</html>

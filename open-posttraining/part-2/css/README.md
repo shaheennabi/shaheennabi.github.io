@@ -1,47 +1,39 @@
-# `docs/css/`
+# Article CSS: layout, colors, and responsive diagrams
 
-## 1. Purpose
+This directory contains one asset: article.css. docs/index.html loads it with a relative stylesheet link. There is no preprocessor, package script, or build step.
 
-Contains the local CSS stylesheet for the static technical article.
+## Style flow
 
-## 2. Problem it solves
+~~~mermaid
+flowchart TD
+  Variables[colors and typography variables] --> Base[global page and controls]
+  Base --> Layout[header, hero, article chapters]
+  Layout --> Widgets[interactive cards and diagrams]
+  Widgets --> Responsive[viewport breakpoints]
+  Responsive --> Motion[reduced-motion preferences]
+~~~
 
-The article needs responsive layout, clear hierarchy and accessible interaction states without a frontend framework.
+## What article.css owns
 
-## 3. Files and modules
+The stylesheet defines:
+- Shared color, type, spacing, and line tokens under :root.
+- Global typography, links, controls, focus, and skip-link behavior.
+- Sticky navigation and the Part 2 hero, including the title/SVG layout.
+- Full-width article sections and explanatory callout/table styles.
+- Module ownership/flow diagrams, browser/tool/context/timeline cards.
+- Narrow-screen layout changes and reduced-motion behavior.
 
-`article.css` defines colors, typography fallbacks, grid/layout, diagrams, controls, mobile breakpoints and reduced-motion overrides.
+The current module-map selectors include .module-flow, .module-owner, .module-node, .module-branches, .environment-map, and .placeholder-map. Diagram ownership and text live in index.html; CSS controls their visual arrangement. The file is plain CSS and exposes no callable API.
 
-## 4. Classes and functions
+## How to preview changes
 
-CSS selectors are documented by component in the stylesheet; no Python callables are present.
+Open docs/index.html in a browser. Edit a selector or variable in article.css, reload the page, and check:
+1. Wide left-to-right layout at desktop width.
+2. Stacked readable diagrams at phone width.
+3. The hero title and SVG stay aligned and do not overlap.
+4. Keyboard focus remains visible.
+5. Reduced-motion preference disables or reduces animation.
 
-## 5. How the folder connects to the system
+No CSS compiler or automated style test is configured. A browser inspection is needed to judge actual rendering; no viewport checks were run as part of this README update.
 
-`docs/index.html` includes `css/article.css` by a relative stylesheet link.
-
-## 6. Example usage
-
-Open `docs/index.html`; no compilation is required.
-
-## 7. How to make changes
-
-Keep colors and spacing in CSS variables. Preserve visible focus states and `prefers-reduced-motion` handling. Do not add remote fonts/CDNs.
-
-## 8. How to test
-
-Inspect the page at wide and narrow viewport sizes and with reduced motion enabled. The stylesheet is static and has no repository test.
-
-## 9. Current limitations
-
-No browser compatibility matrix has been run as part of the documentation change.
-
-## 10. Main style groups
-
-The stylesheet is organized by the page’s visual pieces: root color/type variables and global controls; sticky header and green hero; article chapter typography and callouts; interactive cards for messages/context/tools/browser/timeline; evidence and resource cards; then responsive and reduced-motion rules. The source-atlas drawings use `.module-flow`, `.module-owner`, `.module-node`, `.module-branches`, `.environment-map`, and `.placeholder-map`. These classes lay out a parent operation and its collaborating modules without JavaScript.
-
-The page uses a palette of cream paper, black ink, yellow, coral, blue, green and lavender. Component colors are defined as CSS custom properties on `:root`; the project does not fetch a remote font. Focus styling is applied to links and buttons, while native `select` and `input` controls remain in the page. The mobile rules stack multi-column module diagrams and keep the article readable at narrow widths.
-
-## 11. How to edit and check styles
-
-Change the custom property first when adjusting a shared color. Keep diagram nodes legible when nested and check that wrapping works for long module paths. Inspect both wide and phone widths, keyboard focus, and the `prefers-reduced-motion` override after a layout change. There is no CSS compiler or automated stylesheet test in the repository.
+Keep palette changes in variables, keep module colors consistent between parent and child diagrams, and do not add remote font or stylesheet dependencies.

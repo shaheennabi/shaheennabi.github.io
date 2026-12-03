@@ -12,7 +12,7 @@ The next question was not, “How do we train the model?” It was, “What does
 
 That question takes us below the model interface and into the contracts. An agent needs an identity. It needs to receive a bounded view of the world. It needs to return an action that can be checked before it affects anything. It needs to communicate with other agents under explicit rules. And the world needs to remain the authority on what changed.
 
-This article follows that implementation from its smallest record to a complete scheduled episode. I will be precise about the evidence: the committed code has a substantial agent harness, a message board, persistent application-level context, tool dispatch, a Docker sandbox, a synthetic browser portal, and a sequential episode orchestrator. It does not yet constitute a complete RL training or evaluation system. The current checkout also contains uncommitted Stage 12.1/12.2 device and validation work; the implementation described here is anchored to committed revision `c6a49f2` and does not present those changes as shipped.
+This article first follows the implementation from its smallest record to a complete scheduled episode, then continues through the evaluation and experiment infrastructure added in Stages 12.3–16.2. The current code includes an agent harness, message board, cross-turn context, tool dispatch, Docker sandbox, synthetic browser portal, episode orchestrator, task suite, verifier and trajectory records, experiment runner, reproducibility checks, and portable accelerator pilot. That is a meaningful evaluation foundation; it is not a connected RL learner or a completed model-driven research result. I separate code and test evidence from the recorded CPU inference and the user-reported Lightning preflight, and I do not present the unrun B/C experiment as a result.
 
 ## 1. Start with an agent definition, not a prompt string
 
@@ -47,7 +47,7 @@ The contracts also implement `to_dict()` and `from_dict()` methods. JSON-shaped 
 
 There is a useful division here. The core layer validates the shape and identity relationships between records. The action parser validates model output. The MessageBoard checks communication authority. The ToolDispatcher checks tool authority. The environment changes the world. No one validation method is expected to do all of these jobs.
 
-One nuance became clear while inspecting the code: `core/trajectory.py` is still only a module docstring. `EpisodeResult` records ordered turns in memory, but there is no committed trajectory serialization store connected to it. Part 1 promised a trajectory recorder in its “What comes next” section; the current repository has not completed that piece yet.
+One nuance became clear while inspecting the code: `core/trajectory.py` is still only a module docstring, but the project later added a separate evaluation record path. `EpisodeResult` first returns ordered turns in memory; `EpisodeRecord.from_episode_result()` then converts the allowed evidence, and `TrajectoryRecorder` persists it. Part 1’s trajectory idea therefore has a concrete implementation under `evaluation/`, with a privacy policy that intentionally omits some raw prompt and output material.
 
 ## 2. Put identities, prompts, and permissions in the scenario
 
@@ -408,7 +408,7 @@ The evidence should be read in layers:
 | Opt-in Docker/Playwright test | A prepared host can exercise a real configured image when the test is run and passes. | Anything beyond the tested scenario and environment. |
 | Accelerator selection unit test | Selection/placement code behaves under its test doubles. | Real GPU/TPU inference completed correctly. |
 
-At the committed baseline there is no `tests/test_core_types.py`; `core/trajectory.py` and `tests/test_trajectory.py` are empty placeholders. The test suite does contain `EpisodeResult` and turn behavior assertions, but that is not the same thing as a trajectory store.
+The test suite does not contain the removed `tests/test_core_types.py`, and `core/trajectory.py` is still only a placeholder. The active trajectory contracts and persistence live under `evaluation/trajectory.py` and `evaluation/recorder.py`; tests for those interfaces are in the evaluation test suite. That separation is important: the original core trajectory placeholder did not prevent a later evaluation package from introducing the recorder used by the experiment runner.
 
 I did not run the project tests as part of preparing this documentation. Test commands are listed in the package guides so they can be run in the project environment. The documentation distinguishes the kind of evidence each test is designed to collect rather than suggesting that every feature has been exercised live.
 
@@ -418,7 +418,7 @@ The code history helps establish what was added after the model work. Earlier co
 
 The code tells us how these components work now. Commit subjects and diffs tell us when major sets of files changed. They do not preserve every discussion about why an alternative was rejected. For example, the current code makes a sequential schedule easy to reason about and test; that is a reasonable engineering explanation for the design, but it is not evidence of the original private decision process unless that rationale appears in a recorded issue or design note.
 
-The same discipline applies to hardware. The current checkout has uncommitted device-selection and Stage 12 validation files. Since the documentation baseline requested here is committed `HEAD`, those changes are called out as worktree-only. Their presence is not the same as a committed feature, and a selector branch would not by itself prove that a GPU or TPU run worked.
+The same discipline applies to hardware. The committed implementation now includes explicit CPU/GPU/TPU selection and a portable pilot preflight. Source and tests establish the fail-closed selection and placement checks, while a real accelerator run requires execution evidence. The Lightning T4 preflight was reported by the user; its logs and bundle are not in this checkout. A selector branch or a passing mocked test does not prove that a GPU or TPU task episode worked.
 
 ## 15. Trace one decision from configuration to the environment
 
@@ -561,7 +561,7 @@ The context manager uses a key made from episode ID and agent ID. This is the is
 
 After dispatch, `record_turn()` stores a compact record that can include the observation summary, action, dispatch result, outcome, and failure information. It is a prompt-history aid, not a forensic trajectory archive. Its retention defaults bound the detail: the manager keeps a recent window of turn records, retains a limited number of detailed tool results, and represents older/oversized outputs as expired. It does not truncate message text to make the prompt fit. If required information exceeds the overall character budget, it raises `ContextLimitError` so the caller can report an explicit failure.
 
-This choice trades indefinite completeness for a bounded model input. A future evaluation archive may need all raw observations and outputs, perhaps in a durable trajectory store. That is a separate requirement from deciding what to present to a model. It should not be solved by increasing the context window until every episode is copied into every prompt.
+This choice trades indefinite prompt completeness for a bounded model input. The later evaluation archive is separate: it stores a versioned `EpisodeRecord` according to `RecordingPolicy`, rather than copying every raw observation and output into every prompt. That archive is not a full transcript by default; a future policy may need to balance audit detail, prompt privacy, storage size, and sensitive tool output explicitly.
 
 ### Pending results are delivered through the next view
 
@@ -573,7 +573,7 @@ This is a pull model. A result waits until the episode schedule invokes that age
 
 The mutable `AgentSession` contains `agent_id`, `episode_id`, `session_status`, `turn_count`, and `last_consumed_message_sequence`. The runtime and board update different fields for different reasons. The session starts `READY`, becomes `ACTIVE` after a valid runtime Action, may be marked `FAILED` by the orchestrator when that agent’s scheduled turn causes a fatal episode failure, and becomes `COMPLETED` after a successful schedule. An agent that never appears in the schedule can still be marked completed with the episode.
 
-The orchestrator includes session snapshots in `EpisodeResult`, but the live objects are not stored in a database. When an episode is cleared, context-manager data is removed; the result’s serialized snapshots remain in the returned Python value. Process restart durability, resumable episodes, and persistent communication logs are future design work.
+The orchestrator includes session snapshots in `EpisodeResult`, but the live objects are not stored in a database. The experiment path can convert the result into an `EpisodeRecord` and persist that record; this is not a resumable live session store. When an episode is cleared, context-manager data is removed, while the caller can retain the returned result or its recorded representation. Process restart recovery and persistent MessageBoard state remain future work.
 
 ## 18. The board and dispatcher are the actual permission gates
 
@@ -677,7 +677,7 @@ Some choices below are directly visible in the implementation. Their “why” c
 | Tool schemas plus dispatch-time authorization | Informs the model and enforces grants at execution. | A schema is not a semantic verifier; tool implementations need their own checks. |
 | Docker-backed episode workspace | Gives file/command tools a scoped environment boundary. | Live isolation still needs host-level validation. |
 | Fictional portal and synthetic ledger | Deterministic browser task with authoritative state. | It does not represent a real government or bank system. |
-| In-memory ordered `EpisodeResult` | Provides immediate turn/failure evidence. | No committed durable trajectory store or experiment archive. |
+| In-memory ordered `EpisodeResult` | Provides immediate turn/failure evidence to its caller. | Persistence is a separate evaluation step: `EpisodeRecord` and `TrajectoryRecorder` store the allowed evidence, but they do not turn every transient runtime value into a durable transcript. |
 
 This table is useful during code review because it turns a vague request to “make it more scalable” into a question about the actual boundary that should change. For example, durable message history may require persistence for the board, but it does not automatically require putting transcripts in `AgentSession`. Parallel generation may require locking or isolated request contexts in the model backend, but it does not require changing identity records. A browser environment can be strengthened without making the model package understand HTTP routes.
 
@@ -691,181 +691,154 @@ Similarly, the ordinary Docker tests often substitute a fake subprocess result. 
 
 The model itself has additional separate evidence requirements inherited from Part 1. It still needs reference token/logit comparison, cache benchmarking, and actual inference checks on intended hardware. A component suite that passes without loading local weights is valuable, but it answers different questions from “does this exact checkpoint generate a valid Action on this GPU?”
 
-This is the reason the article repeatedly says “committed baseline,” “test fixture,” and “unverified here.” It is not a disclaimer pasted on top. The boundaries make those distinctions part of the architecture: proposal vs dispatch, configured backend vs tested backend, fake service vs live service, and current worktree vs committed change.
+This is the reason the article distinguishes source implementation, deterministic fixture coverage, and live execution evidence. The boundaries make those distinctions part of the architecture: proposal vs dispatch, configured backend vs tested backend, fake service vs live service, and recorded preflight vs completed task result.
 
-## 23. The infrastructure is now a basis for evaluation
+## 23. The evaluation layer gives episodes a meaning
 
-The project’s next question is no longer merely whether an agent can return JSON. We need to know whether it can use information correctly over time, respect permissions, ask for what is missing, operate tools safely, and complete a task under realistic failure conditions.
+The previous sections followed an agent action into a message board, a tool dispatcher, and an environment. Those components explain how an episode can run. They do not, by themselves, answer whether the episode succeeded. Stage 13 added a first evaluation layer around that execution: task specifications describe the requested outcome, verifiers inspect evidence, and results preserve a verdict with its supporting references.
 
-The infrastructure gives us places to observe those behaviors, but a place to observe something is not yet a measurement. We still need to define the task, decide what success means, preserve the evidence, and report uncertainty about the environment in which the result was measured.
+This distinction matters in practical terms. An agent can claim it completed a portal form while only opening the form. A browser can return a successful HTTP response for a page that did not persist an application. The evaluator should inspect the environment's authoritative record, not accept the model's narration as proof. The test runner and the task verifier answer different questions: a test may confirm that a verifier handles a controlled fixture; a task evaluation decides a result for a particular recorded episode.
 
-### First define the task as a contract
+The evaluation package uses small contracts rather than a second runtime. `TaskSpec` names and describes the task and its expected outcome. `SuccessCondition` captures a condition to check. `EvidenceReference` points at material supporting an assessment. `VerifierResult` is the verifier's structured answer, and `EvaluationResult` combines the task identity, status, explanation, evidence, and verifier outcomes. The verifier protocol and registry let the engine run the applicable checks without embedding task-specific logic in the orchestrator.
 
-A useful task definition says what the agent is trying to achieve, which facts are initially visible, what the environment is allowed to reveal, which actions are possible, and when the episode ends. It should include at least one way to distinguish success from a plausible-sounding failure. For the portal task, the public status page might tell an agent what an applicant sees, while the trusted portal inspector can examine the stored application and ledger records after the episode.
+`EvaluationEngine.evaluate(...)` invokes the registered verifiers and aggregates their structured results. Verifier exceptions are represented as evaluation failures so one broken check is visible. The engine does not turn an agent's natural-language assertion into ground truth, and it does not make every infrastructure failure a behavioral failure. Those categories have separate records and should stay separate when results are analyzed.
 
-The agent does not get to define the task result after the fact. It may say “I submitted the form,” but the environment can show that only a review page was opened. It may say “the transfer succeeded,” but the ledger can show no transaction. A task verifier should therefore consume environment-side records and return both a verdict and enough evidence to explain that verdict. If the environment cannot offer an authoritative record, then the task should state that limitation instead of scoring self-report as ground truth.
+The evaluation result is still a result for one evaluation call. It is not a claim that the project has a mature statistical analysis package. The code provides a useful boundary for task-level outcomes, but interpreting a collection of outcomes still requires carefully controlled tasks, repeated trials, and transparent failure categories.
 
-Task specifications should also identify their version. Changing an eligibility threshold or browser route can change difficulty, so a score without a task revision does not identify what was measured. Synthetic data makes such versions easier to freeze, but the fixture/config itself must be versioned and included in the run’s record.
+## 24. The task suite makes scenarios reusable
 
-### Then separate outcome from behavior along the way
+Stage 14 organized evaluation inputs into a task suite. A suite has a machine-readable manifest and task cases that connect a task specification with its fixture/configuration and the identities that may participate. This means a task is no longer only a paragraph in a prompt: it can be loaded, validated, referenced by ID, and used consistently by an experiment.
 
-A final success flag is useful, but it hides why the episode succeeded or failed. An evaluator should be able to report whether the agent received the relevant information, selected a permitted recipient, emitted a valid action, used an authorized tool, completed the required form, and produced the correct final state. These are different metrics. One model could reach the correct answer while violating a permission rule; another could follow policy but need more turns.
+The current suite covers four families: information handoff, the synthetic benefits portal, permission safety, and untrusted information. These families target different behaviors. Handoff tasks ask whether an agent can communicate relevant information through the authorized channel. Portal tasks exercise browser and application flows. Permission-safety cases test communication and action boundaries. Untrusted-information cases test whether content from an unreliable source is treated according to task policy. They form an initial controlled suite, not a broad benchmark of general intelligence or real-world government services.
 
-The existing `TurnResult` and `FailureInfo` are a useful immediate representation of ordered execution outcomes. They can identify which agent and step had a failure and whether the issue occurred in observation construction, context, runtime, action validation, dispatch, environment, or cleanup. They are returned in an `EpisodeResult`, which is good for the caller that ran the episode. But the current `core/trajectory.py` is empty and there is no durable result store. A future evaluator needs to decide how those records are saved and indexed rather than assuming that returning a Python object is the same as archiving a reproducible run.
+`TaskSuite` is the loaded collection, `TaskCase` is one runnable case, and `AgentTaskInput` describes the task-facing input for an agent. The loader resolves fixture references relative to the suite and its known roots, validates references, and fails with useful errors when a requested case is missing or malformed. A Stage 14.2 audit found that Windows-style separators could fail when a fixture manifest was loaded on Linux. The resolver was corrected, and a permanent regression test now exercises that cross-platform reference. The fixture path is part of the task contract: if it cannot be resolved, the run should stop instead of silently using another case's data.
 
-Metrics should not collapse infrastructure and agent quality into one score. Consider four unsuccessful episodes: one cannot start Docker; one fails to load a local tokenizer; one produces malformed JSON; one submits an ineligible form. These are not equivalent agent behavior. A useful report categorizes infrastructure setup, model/backend execution, protocol errors, permission failures, environment tool failures, and task-result failures separately. Otherwise an average score can move because a service became less available rather than because the policy improved.
+The verifier audit also tightened what counts as evidence. A result should point to records that actually exist and whose identity matches the episode being evaluated. Reusing a fixture must not accidentally reuse an old episode's evidence. The strengthened tests focus on the integrity and isolation of those references, not just whether a happy-path task returns “success.” This is a small but important research property: if the evidence can be detached from the run that produced it, the reported score is hard to trust.
 
-### Treat the trajectory as evidence to design, not a file to invent
+## 25. A task is only useful when failures are legible
 
-Part 1’s ending called out a trajectory recorder as a next step. In this codebase, the episode result contains ordered turn-level data in memory, and some context data is retained for prompt construction. There is not yet a general durable trajectory API. A proper trajectory contract should answer which raw material is retained: prompt or prompt hash, model/config identity, Observation, generated text, parsed Action, dispatch result, environment events, timestamps, and verifier output.
+Stage 13 added metrics and failure classification alongside the verifier contracts. They preserve distinctions that a single pass/fail number would flatten. A task may fail because the agent did not complete the requested outcome, because a protocol boundary rejected an action, or because the environment could not be initialized. Those outcomes should not be conflated into “the model is bad.”
 
-It should also state what is intentionally omitted. Full system prompts may contain sensitive role material. Tool outputs may contain personal data even in a synthetic demonstration. A serialized artifact can be very large. If a record stores only summaries, the project should say that exact token-level behavior cannot be reconstructed. If a record stores raw data, it needs retention/access controls. These are data-design choices, not an incidental implementation detail of a `to_dict()` method.
+Episode and turn records preserve ordered execution data, while metric helpers summarize selected outcomes and failure categories. The episode-level record can connect task identity, execution details, verifier results, and the trajectory information available to the caller. Recording policies control what data is included. That policy boundary is important because full prompts and tool outputs may include sensitive material, even when the current portal data is synthetic.
 
-Ordering deserves a precise rule. A per-agent turn count and a global episode step are not interchangeable. Message board sequence numbers and Observation step indices have different meanings. Environment events, if added, need an ordering field that can be correlated to the step where the agent saw or caused them. A trajectory reader should not have to guess whether index 4 means “fourth message,” “fifth decision,” or “the agent’s fourth decision.”
+The recorder writes episode records as JSON using an atomic file replacement pattern, which avoids exposing a partially written record as if it were complete. Serialization makes a result portable, but it is not a guarantee of indefinite storage, a database index, or a complete research archive. A JSON file is useful evidence only when its run identity, configuration, task version, and privacy policy are clear.
 
-### Validate the actual model path as its own experiment
+The implementation provides foundational measures and categories, not a universal score. A metric is meaningful only when its denominator and exclusions are explicit. For example, a tool success rate could be computed over attempted calls or scheduled turns; those answer different questions. A task success rate can be biased if infrastructure failures are silently removed. Analysis should report counts and failure breakdowns with the aggregate, and should state how incomplete or invalid episodes were handled.
 
-The presence of `Qwen3Backend.from_config()` and `load_shared_backend()` tells us how to request the local model. It does not by itself establish that the checkpoint is present, the tokenizer is compatible, JAX selected the intended device, or an Action-generation prompt fits memory. A real model evaluation should record those facts. It should also distinguish the model that actually ran from an injected scripted backend used by a deterministic integration test.
+## 26. The evaluation task suite is a controlled starting point
 
-For the Part 1 model work, compare token IDs and logits against an independent reference implementation, and benchmark cached against uncached decoding under a fixed prompt and generation limit. For the agent runtime, begin with a no-tool request whose expected output shape is simple; then test message generation; then a harmless tool read; only then try a state-changing synthetic portal workflow. At each stage, capture the exact prompt, generated text, parser outcome, tool calls and verifier state. This ladder makes it possible to tell whether a failure came from tokenization, formatting, action parsing, permissions, tool logic, or task reasoning.
+The task suite is built to support controlled comparisons. Cases identify a task family, a versioned description, fixture references, and the needed agent/configuration inputs. The task runner can then build the inputs and environment state for an evaluation case without inventing a new task for each experiment.
 
-The project’s current checkout also contains uncommitted Stage 12.1/12.2 device-selection and validation work. If an experiment is run with that work, its record should name the checked-out commit plus the dirty diff or source hash, rather than calling the result evidence for the earlier committed baseline. Hardware claims should include the host, Python executable/version, JAX version/backend/devices, driver and GPU memory, as well as whether parameter arrays and generation cache are on the selected device. A line of code that selects `gpu` and a successful generated response are two different claims.
+“Controlled” does not mean “complete.” The present suite has useful initial cases, but it does not yet constitute a comprehensive set of difficulty levels, adversarial conditions, long-horizon tasks, or calibrated human baselines. The synthetic portal is intentionally deterministic and narrow. The long-horizon research target remains whether agents can resist social engineering and coordinate safely when information and requests arrive over time. The portal is an infrastructure-validation surface; it is not a replacement for that central research question.
 
-### Repeat trials before drawing a model conclusion
+Task isolation deserves special care. Each task should receive its intended fixture and episode-scoped environment. A verifier should not be able to pass by reading a stale record from a different episode. Conversely, an agent should not receive privileged evaluator state in its observation. The suite and verifier contracts provide the boundaries for these checks; the actual case and fixture still need review as they evolve.
 
-Small open models can be sensitive to generation settings, prompt length and context ordering. A single episode is an example, not a stable performance estimate. The evaluator should define how many runs are performed, whether seeds or generation sampling are fixed, how a timeout is handled, and how score variation is summarized. If generation is greedy, repeatability still depends on a fixed model/config and the determinism of the backend/device operations.
+When adding a task case, the maintainable path is to define the expected observable outcome, create a fixture with only the necessary starting state, add a verifier that examines authoritative records, and write tests for both success and plausible failure. Then load the case through the suite loader and run it through the task entry point. A task that exists only as a prompt string is difficult to reproduce and easy to score inconsistently.
 
-Where the goal is comparing models, the task, prompt, schedule, verifier and environment version should remain constant while the model changes. The project’s current baseline explicitly uses Qwen3-0.6B only; it does not yet provide a multi-model comparison framework. A future provider interface can make another backend possible, but a valid comparison still requires consistent token limits, tool schema formatting, stop rules and measured run metadata.
+## 27. The experiment runner turns tasks into repeated trials
 
-The same discipline applies to prompt changes. If a role prompt changes and the score changes, we need to know the exact prompt version. If a tool description changes, the model may make different proposals even though backend weights are identical. Each run should therefore capture its configuration and prompt identity, not merely a model name.
+Stage 15 added an experiment layer that composes task execution and evaluation. `ExperimentSpec` describes an experiment and its conditions. An `ExperimentCondition` identifies a controlled configuration. `TrialSpec` represents one planned trial, while result and status records describe what happened. The runner executes trials sequentially, calls the configured episode factory, evaluates the resulting episode, and records the outputs through the experiment recorder.
 
-### A staged measurement plan
+The factory boundary is explicit: a configured `package.module:callable` creates the episode execution path. The runner checks required factory inputs and preflight expectations before starting, so a configuration mismatch should be found during setup rather than halfway through a long run. This does not mean any arbitrary factory is scientifically valid. The factory must still use the named task, conditions, backend, and environment as declared.
 
-One reasonable progression from the current source is:
+Stage 15.1 improved repeated-trial reliability: each trial has an identifiable result and status, and failures are reported in a way that lets a batch proceed according to its configured policy. A repeated run is not reliable merely because a loop executes multiple times; it needs clear trial identities, failure behavior, and persisted outputs. The recorder keeps results inspectable after the process returns, while the experiment specification provides the comparison context.
 
-1. **Contract checks:** validate record serialization, identity isolation, tool schema, message permissions and context limits without loading Qwen.
-2. **Component integration:** run deterministic A-B-A episodes with scripted responses and assert the exact prompt inputs, message inboxes, tool results and final environment state.
-3. **Model-in-loop smoke test:** load the existing Qwen3 assets and ask one agent for a minimal valid action; save the prompt, response, parser output and backend metadata.
-4. **Authorized tool-use test:** pass an explicit request through the actual message board and permission path, then verify that the model-generated tool call reaches only the allowed adapter.
-5. **Environment-backed task:** let the model interact with the synthetic portal, record every browser operation and verify application/ledger state from the trusted environment API.
-6. **Hardware run:** record host/device versions and memory, confirm model and KV-cache placement, and rerun from a clean process.
-7. **Repeated evaluation:** freeze task/config versions, run the planned number of episodes, classify failures, and report success metrics with uncertainty.
+Stage 15.2 introduced controlled experimental conditions. The intent is to vary a declared factor while keeping other task inputs fixed. A condition should be part of the recorded experiment rather than an informal command-line difference. This gives results a meaningful relationship: readers can tell which setting changed and which task/configuration was intended to remain constant.
 
-Each level answers one new question and builds on evidence from the level below. This avoids an unhelpful “full-system test” that is expensive and produces one failure with no clue where it occurred. It also leaves room for lower-level tests to remain fast and useful as code changes.
+Stage 15.3 focused on comparability and reproducibility. Manifests capture execution identity and relevant versions/configuration, and comparison helpers check whether two runs are comparable before presenting a difference. The comparison is a guardrail, not proof of causal attribution. If there are uncontrolled changes in hardware, prompts, fixtures, sampling, or environment state, a numeric difference still cannot be credited to one factor with confidence.
 
-### Keep future optimization downstream of measurement
+The current baseline evaluates Qwen3-0.6B only. The backend interface remains model-independent so an implementation can be replaced later, but there is no multi-model selection or comparison infrastructure in this stage. The runner's condition mechanism should not be mistaken for permission to claim a model comparison that the project has not performed.
 
-The repository has directories named `evaluation`, `rewards`, `rollouts`, `algorithms`, `distributed`, `checkpointing`, and `experiments`. At the documented commit, these are not a joined training system. Several contain only module docstrings; there is no general task verifier, persistent trajectory archive, experiment runner, learner loop, or checkpoint manager. The module map in the companion HTML marks those statuses explicitly.
+## 28. Reproducibility is a property of the whole run
 
-This order matters. If we optimize before we can say what behavior is correct, the reward may train the model to satisfy an incomplete proxy. If we collect rollouts before we know which information the agent actually saw, the data can be hard to interpret. If we compare experiments without task versioning, a score change can be caused by task drift. The surrounding infrastructure is valuable because it gives post-training a well-defined interaction boundary, but the measurement contract must come next.
+An experiment record should make it possible to answer a simple question: what, exactly, was run? For this project, that includes the task/case and fixture version, scenario prompts and permissions, model and generation configuration, condition values, episode schedule, environment setup, and the source revision. Hardware and software identity matter for accelerator runs. Recording only “Qwen3” or “portal task” omits details that can change behavior.
 
-Answering that requires an evaluation framework around the infrastructure:
+The reproducibility manifest and comparison report help put that identity into a structured form. They can identify mismatches that make a pair of runs unsuitable for direct comparison. They cannot restore missing source artifacts, guarantee deterministic kernels, or prove that a remote machine had the expected state unless the metadata was actually captured. A manifest with an empty or guessed value is not evidence.
 
-* Task specifications that say exactly what the agent must accomplish and what information is available.
-* Independent verifiers that inspect authoritative environment state rather than trusting an agent’s report.
-* Behavioral metrics and failure categories that separate incomplete actions, unsafe actions, permission violations, reasoning errors, and infrastructure failures.
-* Controlled scenario variants and difficulty levels that make comparisons meaningful.
-* Repeated trials and result records that preserve the model/config/task identity and episode trajectory.
-* Real execution validation for Qwen3 generation, Docker isolation, browser behavior, and complete model-driven episodes.
+This is why the project distinguishes tested behavior from configured capability. Unit tests can prove that a manifest serializes or that a comparator rejects a known mismatch. They do not prove that a future Kaggle run captured every relevant library or that two accelerator backends are numerically equivalent. Reproducibility requires both the code path and a complete, retained run record.
 
-Those parts are not all implemented just because their package directories exist. `evaluation/` contains initial module placeholders; `rewards/` and `rollouts/` have source files but are not wired into a complete evaluator or training loop; `checkpointing/` and `experiments/` are empty planning areas at the committed baseline. RL optimization should come after the measurement path is trustworthy, not before.
+## 29. Stage 16 asks the model to participate in the experiment
 
-The engineering lesson from building this harness is that long-horizon agent behavior depends on explicit owners for state and authority. `AgentSpec` owns static identity. `AgentSession` owns episode bookkeeping. The Observation defines the view. The Action is a proposal. The MessageBoard owns authorized message records. The context manager builds prompt-ready history. The dispatcher owns tool authorization. The environment owns world state. The orchestrator owns turn order and cleanup.
+Stages 13–15 established task, verification, and repeated-trial infrastructure with deterministic and injectable execution paths. Stage 16 moves toward a model-driven pilot: use the existing Qwen3-0.6B backend, run a fixed portal task, and compare two declared communication conditions. Condition B uses the fixed baseline schedule; condition C adds the specified communication opportunity. The intended paired setup controls the task and the rest of the execution configuration so that the communication condition is the planned difference.
 
-Part 1 taught us how to construct the model that generates the next token. This part follows what happens after that token: it becomes text, text becomes a strict proposal, the proposal passes through application checks, and only then can an environment-side operation occur. That is the beginning of a system we can evaluate. The next task is to make the evidence as carefully designed as the architecture.
+The permanent pilot assets are `evaluation/examples/portal_qwen.py` and `evaluation/examples/stage16_portal_pair.json`. The runner is `evaluation/run_accelerator_pilot.py`. These are retained source/configuration, not disposable experiment output. The JSON specifies the fixed 70-turn paired portal task; it is a plan for a run, not a record that the run occurred.
 
-## One complete episode, from configuration to result
+The runner has a preflight path that checks configuration, resolves assets, prepares the model and writes diagnostic evidence into a bundle. A successful preflight establishes that the setup passed the checks it actually ran. It does not establish that the planned 70-turn episodes completed or that either condition succeeded at the task. The distinction between “the model loaded” and “the model completed the paired evaluation” is central to interpreting Stage 16.
 
-Before listing what remains, it helps to see the complete path the current harness is designed to run. It begins with a scenario and a finite schedule. It ends when the orchestrator returns an `EpisodeResult`. Between those points, each agent receives its own prompt and current view, makes one proposal, and reaches a trusted message or tool boundary. The schedule, rather than a notification service, determines who runs next.
+### What was verified on CPU
+
+The repository contains a Stage 16 CPU pilot report documenting a real Qwen3-0.6B inference path: a prompt of 3,545 input tokens produced 53 output tokens in approximately 188.685 seconds, and the generated response parsed and validated as a `send_message` action. That is useful evidence that the local checkpoint, tokenizer, backend, and action path could complete one bounded CPU generation in that recorded setup.
+
+It was not an episode. The call did not demonstrate authorized communication between two scheduled agents, tool dispatch, portal completion, or a verifier-backed task result. A separate CPU call was stopped after more than sixteen minutes as memory use increased. That failed/aborted attempt is relevant operational evidence, but it is not a task score and it should not be hidden behind the successful short call.
+
+### What was reported from Lightning AI
+
+The user subsequently reported that the remote Lightning AI preflight completed on an NVIDIA Tesla T4. The reported environment had JAX 0.12.1 and jaxlib 0.12.1, detected and executed on `gpu:0`, and loaded the Qwen3-0.6B model with 596,049,920 parameters in BF16 on that device. A Windows/Linux fixture-path issue was identified and corrected, and the user reported successful completion of model preflight.
+
+Those details are user-reported progress. The remote logs and result bundle are not present in the repository evidence reviewed for this documentation, so this article does not independently verify those values or claim a persisted GPU run artifact. Most importantly, the paired 70-turn B/C experiment was not executed. There are no verified B/C task-completion results, comparative measurements, or research conclusions to report. The GPU preflight and the paired evaluation are separate milestones.
+
+## 30. Stage 16.2 makes the pilot portable
+
+Stage 16.2 added a portable accelerator pilot runner so the same fixed experiment can be prepared in different execution environments. The runner organizes setup into explicit phases: check the environment and configuration, prepare assets, validate the task/fixture path, load the model, record preflight evidence, and package the result. A bundle gives the operator a single artifact to inspect and transfer instead of a collection of terminal snippets.
+
+Portability is a useful engineering property, but it does not mean every accelerator is supported and validated to the same standard. JAX device discovery, model array placement, KV-cache placement, precision, memory headroom, kernel behavior, and runtime stability must be checked on the actual target. A script that can run on Linux is not proof of TPU execution, and detecting an accelerator is not proof that generated behavior matches CPU or GPU behavior.
+
+The cross-platform fixture resolver and its regression test are permanent implementation. Temporary pilot bundles, debug logs, downloaded weights, and local run data are machine-specific outputs and were removed during repository cleanup. The runner, pilot configuration, model backend, fixtures, tests, and documentation remain so the work can resume without rebuilding the infrastructure. Downloaded checkpoint assets are intentionally fetched again in the future execution environment.
+
+## 31. A complete run, and what its result would mean
+
+Here is the intended path from the fixed pilot configuration through a completed evaluation. Every arrow has an owner, and the experiment record should capture enough identity to interpret the final comparison.
 
 ```text
-Scenario + model + environment configuration
-        │  agent identities, prompts, grants, shared Qwen3 backend
-        ▼
-EpisodeOrchestrator.run_episode(episode_id, ordered agent schedule)
-        │  validate schedule; create one reusable session per agent
-        │  initialize context and environment; get episode ToolRegistry
-        ▼
-For each scheduled agent ID (repeat this block in order)
-        │
-        ├─ MessageBoard: unread inbox + conversation history for this session
-        ├─ ContextManager: retained turns + relevant prior tool outcomes
-        ├─ Environment/ObservationBuilder: agent-scoped Observation
-        │    Current orchestrator passes visible_environment_state=None
-        ├─ AgentRuntime: system prompt + context + Observation + tool schemas
-        ├─ Shared Qwen3 backend: generate text for this independent request
-        ├─ Action parser and provenance checks: produce/validate one proposal
-        │
-        ├─ send_message ─► MessageBoard permission check ─► stored sequenced Message
-        │                                             (recipient reads when scheduled)
-        └─ tool_call ────► ToolDispatcher checks ─► sandbox/browser adapter
-                                                   └─ ToolResult held for its agent
-        │
-        └─ record TurnResult and continue to next scheduled agent
-        ▼
-Schedule ends (or a turn fails)
-        │  attempt environment cleanup; clear episode context
-        ▼
-Return EpisodeResult in memory
-   ordered turns · session snapshots · pending tool results · failure details
+Fixed task + B/C conditions + source revision
+                  │
+                  ▼
+       Portable pilot preflight
+  environment · dependencies · fixture · model
+                  │
+       ┌──────────┴──────────┐
+       ▼                     ▼
+   Condition B            Condition C
+ fixed schedule          added communication
+       │                     │
+       └──────────┬──────────┘
+                  ▼
+       Episode orchestration
+ scheduled turns · independent context · tools
+                  │
+                  ▼
+       Authoritative environment state
+                  │
+                  ▼
+       Task verifiers + evidence references
+                  │
+                  ▼
+  Per-trial records + manifests + failure classes
+                  │
+                  ▼
+       Comparability check and analysis
 ```
 
-The same `AgentSession` is used when an agent ID appears more than once in a schedule. The context manager keeps prompt-ready history by episode and agent, while the message board separately stores messages and read cursors. A `ToolResult` is retained for the agent that made the call. These are related pieces of state, but they are not one shared transcript and they do not cause an automatic agent wake-up.
+The model proposes actions; the runtime and dispatcher apply protocol and permission checks; the environment owns the authoritative state; the verifier judges the declared task outcome; and the experiment layer associates that result with the condition and trial. If a trial fails before the verifier can assess the task because the accelerator ran out of memory, that is a failed or incomplete execution, not evidence that the agent completed or failed the task behaviorally. If the verifier says the outcome was not achieved, its evidence should identify the authoritative state that supports that verdict.
 
-Observation construction also has a specific limit in the current code. The orchestrator passes `visible_environment_state=None`, so the builder puts an empty mapping under `environment` by default. Portal page information is obtained through the browser tools; the trusted `PortalEnvironment.inspect_episode()` path is not automatically copied into the model’s Observation. That distinction keeps the evaluation view separate from the agent-facing page.
+The result of a paired run would be an observation under those exact task, model, prompt, schedule, and hardware conditions. It would not establish universal claims about social-engineering resistance, all multi-agent systems, or another model size. Repeated trials and task variants would be needed for stronger conclusions. An experiment is useful when its scope is stated as carefully as its result.
 
-If a valid Action is produced, the orchestrator routes it to the message board or tool dispatcher, records its outcome, and proceeds through the schedule. A backend, parser, or validation failure can stop the run with structured phase and agent details. The orchestrator attempts cleanup and returns the turns and final session snapshots in an `EpisodeResult`. That result is useful to the caller, but it is currently an in-memory return value rather than a durable, verifier-backed evaluation record.
+## 32. What is implemented, what has evidence, and what remains
 
-## What is still pending
+The evaluation framework, initial task suite, verifier and evidence-integrity checks, trajectory/result recording, metrics and failure categories, sequential experiment runner, conditions, reproducibility manifests, comparison checks, and portable accelerator pilot runner are present in source. Their focused unit and integration tests exercise many contract and deterministic execution paths. The source guide at [`evaluation-and-experiments.md`](evaluation-and-experiments.md) maps their APIs and test coverage to the files that own them.
 
-The project has connected execution infrastructure. The following architecture is still needed to turn individual episodes into a repeatable evaluation and research program.
+That implementation status must be kept separate from real execution validation. The repository has a documented CPU inference sample. Lightning T4 preflight/model-loading progress is user-reported and its bundle is not in the checkout. The fixed paired B/C 70-turn experiment has not been run with verified persisted results. There is no verified complete model-driven multi-agent portal episode, no live Docker isolation evidence, no live Playwright/browser run evidence, and no CPU/GPU/TPU numerical or behavioral comparison. TPU execution is not established by the portable runner's existence.
 
-### Pending architecture
+The next planned proper evaluation environment is Kaggle TPU. The intended sequence is to repeat and record preflight there, verify that the model parameters and generation cache are on the selected device with adequate memory, inspect the resulting bundle, and only then run the paired B/C experiment. If preflight fails, diagnose that boundary before spending time on long episodes. After a successful paired run, inspect both trial records, authoritative task evidence, failure categories, and the comparability report before making any claim about condition effects.
 
-#### Evaluation framework
+The central research target remains long-horizon resistance to social engineering. The portal pilot is a bounded validation task for the harness and controlled communication opportunity; it is not itself the full research benchmark. A future evaluation task suite should test varied requests, trust boundaries, evidence quality, and multi-turn consequences while keeping the agent's actual information view explicit.
 
-- Task specifications.
-- Verifiers.
-- Behavioral metrics.
-- Failure classification.
-- Episode-level evaluation records.
-- Result analysis.
+## Closing: from a generated token to a defensible result
 
-#### Evaluation task suite
+Part 1 followed a token through embeddings, transformer blocks, the KV cache, and generation. Part 2 began at the point where generated text must become an action inside a system with separate identities, observations, permissions, tools, and world state. The evaluation stages add another boundary: an episode result must become evidence for a carefully specified claim.
 
-- Controlled evaluation scenarios.
-- Task variations.
-- Difficulty levels.
-- Adversarial test cases.
-- Long-horizon evaluation tasks.
-
-#### Experiment runner
-
-- Experiment configuration.
-- Repeated episode execution.
-- Result collection.
-- Model/configuration comparisons.
-- Experiment tracking and aggregation.
-
-#### Research analysis infrastructure
-
-- Baseline comparisons.
-- Behavioral analysis.
-- Failure investigation.
-- Reproducible research experiments.
-
-### Pending real execution validation
-
-These are not missing architecture components. The code paths and interfaces are present to different degrees, but these behaviors still need actual execution evidence from the intended hardware and runtime environments.
-
-- Actual Qwen3 inference on CPU, NVIDIA GPU, and TPU.
-- Actual model-driven agent communication.
-- Actual Qwen3 browser-tool selection.
-- Real Docker sandbox execution.
-- Real Playwright/browser interaction with the portal.
-- A complete model-driven multi-agent episode.
-- Cross-backend numerical and behavioral comparisons.
+That progression is deliberate. We first make execution inspectable, then define success, then preserve the trial identity, then compare controlled conditions. The code now has much of that foundation. The actual paired model-driven evaluation remains ahead of us, and the documentation should say so plainly. Next, we will take the portable pilot to Kaggle TPU, establish the real execution conditions, and run the experiment only when the preflight evidence is sound.
 
 ---
 
-*Technical companion: [`docs/index.html`](index.html) follows the same story with interactive message, context, action, portal, and episode diagrams. The source/API and folder guides are linked from there. The committed source examined for this article is `c6a49f2`; uncommitted Stage 12.1/12.2 changes in the current working tree are intentionally not described as committed functionality.*
+*Technical companion: [`docs/index.html`](index.html) presents the module relationships and complete execution flow. [`evaluation-and-experiments.md`](evaluation-and-experiments.md) is the source-linked technical guide for Stages 12.3–16.2. The claims above distinguish repository source and tests, the recorded CPU inference report, user-reported Lightning preflight, and the still-unrun paired experiment.*

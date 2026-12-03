@@ -1,6 +1,6 @@
 # Architecture decisions and evidence
 
-**Baseline:** committed `HEAD` `c6a49f2e794977fdb45347528c4e6384def0bdb4` (2026-12-02). Commit subjects and diffs show changes, but usually do not record why a choice was made. Each record distinguishes a fact visible in source from an engineering interpretation. “Unknown” means the history does not preserve the original motivation.
+**Baseline:** committed `HEAD` `7189c897debc2cf4bfb3516c39a447ee7ebc3f29` (2026-12-03). Commit subjects and diffs show changes, but usually do not record why a choice was made. Each record distinguishes a fact visible in source from an engineering interpretation. “Unknown” means the history does not preserve the original motivation.
 
 ## ADR-01 · Keep provider-neutral core contracts
 
@@ -167,21 +167,76 @@
 
 ## ADR-17 · Separate scaffolding from a complete training/evaluation system
 
-- **Problem:** Research modules may exist before an end-to-end learner, evaluator, or experiment runner is connected.
-- **Chosen approach:** keep `rollouts/`, `rewards/`, `algorithms/`, `distributed/`, and `evaluation/` as distinct packages, but current root README and source indicate partial/scaffold status.
-- **Evidence:** `core/trajectory.py` is currently a docstring-only module; `checkpointing/` and `experiments/` have no tracked implementation files. Evaluation package has helper modules but no complete task-verifier runner in this commit.
-- **Rationale:** separation creates future extension points; no claim of completed RL training follows from folder names.
-- **Tradeoff:** package layout can look more complete than its wired functionality; documentation must state this plainly.
-- **Status:** partial infrastructure only.
-- **Sources:** [`README.md`](../README.md), [`rollouts/`](../rollouts/), [`evaluation/`](../evaluation/), [`core/trajectory.py`](../core/trajectory.py).
+- **Problem:** A growing repository can look like a complete post-training system before its training algorithms and research loop are connected.
+- **Chosen approach:** keep rollout, reward, algorithm, distributed, evaluation, checkpointing, and experiment code separated, and describe each package by the functionality that is actually wired.
+- **Evidence:** `evaluation/` now contains task/verifier contracts, a task suite, an experiment runner, trajectory and result persistence, and controlled condition support. The broader learning and research cycle is still incomplete.
+- **Rationale:** package boundaries allow later work to connect the components without treating directory names as evidence of completed training.
+- **Tradeoff:** the project can evaluate scripted or model-driven episodes without yet providing a complete RL training and research-analysis loop.
+- **Status:** evaluation and experiment execution are implemented; Stage 16 research experiments and the complete training loop remain pending.
+- **Sources:** [`evaluation/README.md`](../evaluation/README.md), [`evaluation/experiment_runner.py`](../evaluation/experiment_runner.py), [`rollouts/`](../rollouts/), [`algorithms/`](../algorithms/).
+
+## ADR-18 · Keep experimental conditions scoped to each episode
+
+- **Problem:** Compare one-agent, communication-disabled multi-agent, and permissioned multi-agent execution without rewriting scenario roles or permissions.
+- **Chosen approach:** `ExperimentCondition` carries immutable participation, schedule, communication, and task-requirement data. `TaskCase.condition_profiles` explicitly routes selected public fields and names applicable verifier conditions. The runner passes the communication switch only to that episode's existing `EpisodeOrchestrator`; `MessageBoard` first applies scenario permissions, then records an otherwise-authorized request as `communication_disabled_by_condition` without storing or delivering it.
+- **Evidence:** [`evaluation/experiments.py`](../evaluation/experiments.py), [`evaluation/experiment_runner.py`](../evaluation/experiment_runner.py), [`evaluation/task_suite.py`](../evaluation/task_suite.py), [`agents/orchestrator.py`](../agents/orchestrator.py), and [`agents/message_board.py`](../agents/message_board.py).
+- **Rationale:** This preserves original AgentSpec prompts, communication rules, and tool permissions while keeping task truth evaluator-side. It also lets a no-communication task fail as an evaluation result rather than an infrastructure error.
+- **Tradeoff:** Only task cases with explicit supported profiles can run. Single-agent information distribution may differ from the multi-agent comparison; deterministic scripted runs establish plumbing, not model performance. The legacy scenario-default mode string remains accepted as a permissioned-mode alias.
+- **Status:** Implemented; coverage uses deterministic in-process execution. Real Qwen and live portal validation are separate evidence requirements.
+- **Sources:** [`tests/test_experiment_runner.py`](../tests/test_experiment_runner.py), [`tests/test_message_board.py`](../tests/test_message_board.py), [`evaluation/tasks/suite.json`](../evaluation/tasks/suite.json).
+
+## ADR-19 · Compare actual trial manifests for reproducibility
+
+- **Problem:** Serialized condition declarations alone cannot establish that paired trials used the same prompts, inputs, schedule, model settings, tools, environment, or budgets.
+- **Chosen approach:** Build each trial's `TrialExecution` before episode execution, compare the actual B/C fixed configuration, and reuse the prepared components. After a run, write a versioned `ExecutionManifest` containing hashes and observed configuration, reload paired manifests plus their persisted episode/evaluation evidence, and write an explicit `ComparisonReport`.
+- **Expected intervention:** The communication policy differs between `multi_agent_no_communication` and `permissioned_multi_agent`. Message outcomes and resource use remain observed outcomes and are not treated as fixed configuration.
+- **Seed and budget semantics:** B/C repetitions share a declared pair seed while retaining condition-specific IDs. The current model and environment APIs do not accept seeds. Per-request output tokens and finite schedules are enforced; total-token and total-call caps are unsupported. Manifests separate configured limits from measured usage.
+- **Privacy:** Prompt and evaluator fixture content are represented by hashes; the manifest stores public input field names and per-agent value hashes, never full prompt or evaluator truth.
+- **Evidence:** [`evaluation/reproducibility.py`](../evaluation/reproducibility.py), [`evaluation/experiment_runner.py`](../evaluation/experiment_runner.py), [`evaluation/experiment_recorder.py`](../evaluation/experiment_recorder.py), and deterministic portal tests in [`tests/test_episode_integration.py`](../tests/test_episode_integration.py).
+- **Tradeoff:** When runtime metadata or persisted episode/evaluation evidence is missing, the report returns `incomplete_evidence`. A comparable configuration supports reproducibility review but does not establish a research conclusion. Single-agent execution remains a separate baseline because its participation and information distribution differ.
+- **Status:** Implemented and tested with scripted backends and the in-process portal; no real Qwen, live Docker, or GPU/TPU result is claimed.
+
+## ADR-20 · Make explicit device requests fail closed
+
+- **Problem:** A request for GPU/TPU execution must not silently become a CPU experiment and then be described as accelerator evidence.
+- **Chosen approach:** `models.device.resolve_device()` accepts `auto`, `cpu`, `gpu`, or `tpu`; an unavailable explicit backend raises rather than falling back. Parameter trees and the request-local KV cache are placed against the selected device.
+- **Evidence:** [`models/device.py`](../models/device.py), [`tests/test_device.py`](../tests/test_device.py), and accelerator checks in [`evaluation/run_accelerator_pilot.py`](../evaluation/run_accelerator_pilot.py).
+- **Tradeoff:** environments without the requested runtime stop before model inference. Unit tests that replace JAX devices prove control flow, not real accelerator availability.
+- **Status:** Implemented. CPU placement is covered; user-reported T4 progress is not backed by a run bundle here, and TPU remains unverified.
+
+## ADR-21 · Keep agent inputs separate from evaluator fixtures
+
+- **Problem:** A verifier needs ground truth, while an agent must not receive that answer as part of its task input.
+- **Chosen approach:** `TaskCase` stores `agent_visible` and evaluator-side `fixture` separately. `TaskCase.agent_input()` constructs an `AgentTaskInput` projection that rejects known evaluator-only keys. Condition profiles route only selected public fields to scheduled agents.
+- **Evidence:** [`evaluation/task_suite.py`](../evaluation/task_suite.py), [`evaluation/tasks/suite.json`](../evaluation/tasks/suite.json), and [`tests/test_evaluation_task_suite.py`](../tests/test_evaluation_task_suite.py).
+- **Tradeoff:** the projection blocks explicit fields and enforces declared routing, but does not replace reviewing prompts, tools, observations, and task source for indirect leakage.
+- **Status:** Implemented and tested for the checked-in suite.
+
+## ADR-22 · Make comparison a report over evidence, not just condition labels
+
+- **Problem:** Matching JSON declarations do not prove that the factory actually built equivalent paired executions or that both sides produced records.
+- **Chosen approach:** `ExperimentRunner` prebuilds concrete `TrialExecution` objects and validates paired signatures. It persists an `ExecutionManifest` and only reports `comparable` when required fixed fields and persisted episode/evaluation evidence are available.
+- **Evidence:** [`evaluation/experiment_runner.py`](../evaluation/experiment_runner.py), [`evaluation/reproducibility.py`](../evaluation/reproducibility.py), and [`tests/test_reproducibility.py`](../tests/test_reproducibility.py).
+- **Tradeoff:** incomplete runtime/environment metadata yields `incomplete_evidence`; a `comparable` report checks configuration/evidence equality, not causal validity or task success.
+- **Status:** Implemented and tested with deterministic executions. The model-driven paired portal run remains pending.
+
+## ADR-23 · Gate accelerator experiments on a real model Action
+
+- **Problem:** JAX device discovery alone does not show that the checkpoint loads, inference runs on the selected device, or generated text follows the Action protocol.
+- **Chosen approach:** Stage 16.2 preflight checks the requested JAX platform, model assets, existing Qwen3 loading, parameter/input/logits/KV-cache placement, and one actual Runtime-to-parser-to-validated-Action turn. Full mode cannot start unless preflight passes.
+- **Evidence:** [`evaluation/run_accelerator_pilot.py`](../evaluation/run_accelerator_pilot.py), [`tests/test_accelerator_pilot.py`](../tests/test_accelerator_pilot.py), and [`evaluation/STAGE16_ACCELERATOR_RUNBOOK.md`](../evaluation/STAGE16_ACCELERATOR_RUNBOOK.md).
+- **Tradeoff:** preflight costs one full model turn and proves only the inference/action gate; it does not establish task completion, B/C outcomes, or cross-device equivalence.
+- **Status:** Runner implemented and tested without requiring inference. A T4 preflight was user-reported; its artifacts are absent here. Kaggle TPU and full B/C execution are pending.
 
 ## What Git history can and cannot tell us
 
 The readable history has two recent feature commits relevant to this narrative: `5f0702d Add agent orchestration and Qwen3 backend` introduced contracts, scenario registry, prompt files, communication, and backend; `c6a49f2 Add agent orchestration and sandbox environments` added runtime/context/orchestration and the sandbox/browser/portal integration. Earlier history includes the KV-cache work (`1192cdf`, `bf219f4`). The subjects and diffs establish sequence and changed code. They do not establish every design discussion or the exact reason alternatives were rejected. Where a reason above is not in a source comment or clear history, it is labeled engineering reasoning rather than historical fact.
 
-## Worktree-only changes
+## Execution evidence after implementation
 
-At review time, the current checkout has modifications to `README.md`, `agents/runtime.py`, `models/kv_cache.py`, `models/policy.py`, `models/qwen3_backend.py`, `models/text_generation.py`, `pyproject.toml`, `requirements.txt`, `tests/test_agent_runtime.py`, and `uv.lock`, plus untracked `evaluation/run_stage12_1_validation.py`, `models/device.py`, `tests/test_device.py`, and `tests/test_stage12_1_diagnostic.py`. These files are not part of `c6a49f2`; they are intentionally not presented above as committed Stage 12.1/12.2 features. The documentation-only change must preserve these files as-is.
+The committed source now includes the Stage 12 device-selection path, task/evaluation framework, task suite, experiment runner, reproducibility manifests, and Stage 16.2 accelerator pilot runner. Source presence and unit/integration coverage are implementation evidence; they do not establish a real model-driven B/C result. The user reported successful JAX operations and Qwen3 preflight on a Lightning AI Tesla T4, but the run logs/bundle are absent from this checkout. The paired portal experiment has not been run with persisted results, and Kaggle TPU validation remains planned.
+
+The local Stage 16 report records one CPU Qwen3 inference-to-Action turn and a later stopped CPU attempt. Those observations establish only the reported single-turn path and local resource limit. The exact recorded turn and the user-reported accelerator progress are distinguished in [`evaluation/stage16_model_pilot.md`](../evaluation/stage16_model_pilot.md).
 
 ## Evolution timeline
 
@@ -192,5 +247,11 @@ At review time, the current checkout has modifications to `README.md`, `agents/r
 | `2fa2f4d` | README project status and package map | Publicly distinguishes model implementation from incomplete RL loop. |
 | `5f0702d` | Core contracts, scenario/prompt registry, message board, Qwen backend/adapters | An agent identity and a communication/model-request boundary became representable. |
 | `c6a49f2` | Runtime/action parser/context, orchestrator, sandbox and browser/portal environments, deterministic integration tests | Agent proposals could be routed through permissions and an episode-local simulated environment. |
+| `b5c1d23` | Task/evaluation contracts, episode records/recorder, verifiers, metrics and failure classification | An episode could be persisted and evaluated against explicit task evidence. |
+| `10a5ea2` | Versioned task suite, evaluator-only fixtures, public input projection, controlled variants | Task information and ground truth gained separate owners. |
+| `9610d98` | Sequential experiment runner, condition/trial/result contracts, recorder and CLI | Episodes could be executed as named, repeated experiments. |
+| `2d43070` | Actual factory configuration checks, execution manifests, B/C comparison reports | Reproducibility checks evaluate concrete paired setups and persisted evidence. |
+| `697a44a` | Accelerator pilot entrypoint, placement diagnostics, portal adapter, fixed B/C pilot spec | A real-Qwen accelerator preflight and paired run became portable, fail-closed commands. |
+| `7189c89` | Windows/Linux fixture path normalization, regression test, pilot status and runbook documentation | Suite references authored with Windows separators load portably on Linux. |
 
 This is a code-change timeline, not a reconstruction of undocumented private design discussions.

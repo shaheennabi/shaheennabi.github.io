@@ -1,6 +1,6 @@
 # API reference
 
-This guide records the public and execution-critical interfaces in committed source at `c6a49f2e794977fdb45347528c4e6384def0bdb4`. It is a practical index, not a promise that every helper in the repository is a stable external API. Internal helpers are identified as such. Types and function signatures below follow Python source; shortened prose does not change their arguments or return values.
+This guide records the public and execution-critical interfaces in committed source at `7189c897debc2cf4bfb3516c39a447ee7ebc3f29`. It is a practical index, not a promise that every helper in the repository is a stable external API. Internal helpers are identified as such. Types and function signatures below follow Python source; shortened prose does not change their arguments or return values. For the Stage 12.3–16.2 lifecycle, evidence boundaries, and diagrams, see [Evaluation and experiment infrastructure](evaluation-and-experiments.md).
 
 ## Core contracts — `core/`
 
@@ -21,7 +21,7 @@ All record `from_dict` methods expect mappings represented by Python dictionarie
 
 ### `core.protocols`, `core.config`, and `core.trajectory`
 
-These files contain only their module docstrings in committed `HEAD`. Despite their names, they currently define no shared protocols, configuration classes, or trajectory records. The environment protocol is in `environments/base.py`, and model/tool protocols live beside their contracts. The integration results contain ordered turn records, but there is no connected trajectory persistence API here.
+These files contain only their module docstrings in the current source baseline. Despite their names, they define no shared protocols, configuration classes, or trajectory records. The environment protocol is in `environments/base.py`, and model/tool protocols live beside their contracts. Evaluation trajectory contracts and persistence are implemented separately in `evaluation/trajectory.py` and `evaluation/recorder.py`; `core/trajectory.py` is not that API.
 
 ## Agents — `agents/`
 
@@ -191,10 +191,10 @@ Part 1 notes that reference token/logit parity and cached-vs-uncached benchmarks
 |---|---|---|
 | `algorithms/` | `losses.py` contains only a module docstring in the inspected baseline | No objective callable or GRPO/PPO/SFT trainer is implemented. |
 | `distributed/` | actors, communication, learner, synchronization module files | Each file contains only a module docstring; no distributed interface is implemented. |
-| `evaluation/` | analysis, benchmarks, metrics module files | Each file contains only a module docstring; no evaluator callable is implemented. |
+| `evaluation/` | task contracts/suite, verifiers, trajectory persistence, metrics/failure classification, experiment runner, manifests/comparisons, and accelerator pilot | Implemented and covered by focused and deterministic tests; model-driven B/C outcomes and Kaggle TPU validation remain unverified. |
 | `rewards/` | base, reward-functions, verifier module files | Each file contains only a module docstring; no reward/verifier callable is implemented. |
 | `rollouts/` | collector, sampler, scheduler, worker module files | Each file contains only a module docstring; no rollout callable is implemented. |
-| `checkpointing/`, `experiments/` | no committed implementation files | Empty planning areas in this checkout. |
+| `checkpointing/`, top-level `experiments/` | no connected checkpoint manager or learner-experiment loop | The evaluation experiment runner is in `evaluation/`; this is not RL training infrastructure. |
 | `notebooks/` | exploratory `test.ipynb` | Manual exploration, not production entry point. |
 
 ## Call path at a glance
@@ -214,17 +214,52 @@ EpisodeOrchestrator.run_episode
   ├─ MessageBoard.send OR ToolDispatcher.dispatch → SendResult/ToolResult
   ├─ AgentContextManager.record_turn
   └─ Environment.close_episode → EpisodeResult
+       └─ EpisodeRecord → TrajectoryRecorder
+            └─ EvaluationEngine → EvaluationResult + metrics
+                 └─ ExperimentRecorder → TrialResult / ExperimentResult
 ```
+
+For repeated comparisons, `ExperimentRunner` creates a `TrialSpec` for each
+condition/task/repetition, obtains a concrete `TrialExecution` from the
+execution factory, runs the episode, persists its evidence, evaluates it, and
+aggregates persisted rows. Stage 15.3 writes an `ExecutionManifest` and a
+`ComparisonReport` when paired evidence is available.
+
+## Evaluation and experiment interfaces — `evaluation/`
+
+| Symbol | Main call | Responsibility |
+|---|---|---|
+| `load_task_suite` | `load_task_suite(suite_path, verifiers) -> TaskSuite` | Loads task definitions and evaluator fixtures; `TaskCase.agent_input()` projects only `agent_visible` data into `AgentTaskInput`. |
+| `VerifierRegistry` | `register(verifier)`, `get(verifier_id)` | Resolves stable verifier IDs and rejects duplicates/unknown IDs. |
+| `EvaluationEngine` | `evaluate(task: TaskSpec, episode: EpisodeRecord, *, evaluated_at=None) -> EvaluationResult` | Runs task-selected checks and preserves pass/fail/inconclusive/error distinctions with evidence references. |
+| `EpisodeRecord` | `EpisodeRecord.from_episode_result(result, *, policy, task_id, task_version, scenario_id, execution_metadata, ...)` | Converts ordered in-memory execution output into versioned privacy-aware evidence. |
+| `TrajectoryRecorder` | `record_episode(record) -> Path`, `load_episode(episode_id)`, `list_episodes()` | Atomically persists/reloads JSON episode records and refuses duplicate IDs. |
+| Metrics/failures | `compute_episode_metrics(episode, evaluation=None)`, `classify_failures(episode)` | Reports available evidence-backed counts/values and failure categories; absent metrics remain unavailable. |
+| `ExperimentRunner` | `ExperimentRunner(suite, evaluation_engine, execution_factory, output_root)`; `validate(spec)`, `run(spec)` | Validates support and actual paired setup, runs trials sequentially, evaluates and aggregates persisted results. |
+| `ExecutionManifest` | `to_dict()`, `from_dict()`; built by the runner | Stores versioned configuration/provenance sections and privacy-preserving hashes. |
+| `compare_manifests` | `compare_manifests(left, right, *, evidence_refs=(), evidence_complete=True)` | Produces comparable, not-comparable, or incomplete-evidence verdicts for fixed-variable B/C checks. |
+| Accelerator pilot | `python -m evaluation.run_accelerator_pilot --mode preflight|full --expected-platform gpu|tpu` | Fails closed on platform/model/action/placement checks; full mode continues to the existing paired experiment only after preflight. |
+
+The execution factory contract used by the runner is
+`build_execution(condition, trial) -> TrialExecution`. `run_experiment.py`
+loads it from `package.module:callable`; the callable constructs the concrete
+model/environment/orchestrator and returns its schedule. See the detailed
+[technical guide](evaluation-and-experiments.md) and
+[evaluation package README](../evaluation/README.md) for full flows and
+failure behavior.
 
 ## Verification guide
 
 | Behavior | Relevant tests | What this checks |
 |---|---|---|
-| Contracts/serialization | Indirect constructor use in agent, tool, message-board and environment tests | There is no dedicated direct `core/types.py` test module in committed `HEAD`; `tests/test_trajectory.py` is empty and `core/trajectory.py` has no trajectory API. |
+| Contracts/serialization | Indirect constructor use in agent, tool, message-board, environment, and evaluation tests | `EpisodeRecord`/`TurnRecord` tests and JSON recorder tests live in the evaluation suite; `core/trajectory.py` is not the active persistence API. |
 | Runtime and parser | `tests/test_agent_runtime.py`, `tests/test_tools.py` | Injected fake backend responses, identity/status checks, parser behavior, tool visibility. |
 | Communication/context | `tests/test_message_board.py`, `tests/test_context_manager.py` | Directional permissions, condition behavior, cursor/episode isolation and context retention. |
 | Tools and sandbox | `tests/test_tools.py`, `tests/test_docker_sandbox.py`, `tests/test_environment.py` | Dispatcher and sandbox behavior; much Docker use is stubbed. |
 | Portal/orchestration | `tests/test_portal_environment.py`, `tests/test_fake_website.py`, `tests/test_orchestrator.py`, `tests/test_portal_workflow.py`, `tests/test_episode_integration.py` | Synthetic flows and deterministic integration; opt-in Docker/Playwright test requires a live host setup. |
 | Model math/cache | `tests/test_kv_cache.py`, `tests/test_mask.py`, `tests/test_loss_grad.py` | Targeted model/cache/mask/loss properties, not accelerator inference or a full agent task. |
+| Evaluation/task suite | `tests/test_evaluation_framework.py`, `tests/test_evaluation_task_suite.py`, `tests/test_evaluation_stage142.py` | Evidence serialization, task/fixture separation, verifier status and provenance limits. |
+| Experiments/reproducibility | `tests/test_experiment_runner.py`, `tests/test_reproducibility.py`, `tests/test_episode_integration.py` | Scripted trial lifecycle and paired-configuration checks, not Qwen task performance. |
+| Accelerator pilot | `tests/test_accelerator_pilot.py`, `tests/test_device.py` | Fail-closed logic, bundle handling and device-selection contracts; not proof of a TPU run. |
 
-No tests were run as part of this documentation change. The current checkout’s uncommitted Stage 12 files are not represented as committed API above.
+The paired model-driven Stage 16.2 experiment and Kaggle TPU execution have not been verified in this checkout. See the [Stage 16 progress report](../evaluation/stage16_model_pilot.md) for the distinction between user-reported Lightning progress and persisted evidence.

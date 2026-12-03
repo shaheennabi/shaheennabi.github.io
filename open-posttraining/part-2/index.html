@@ -13,7 +13,7 @@
   <a class="skip-link" href="#main">Skip to article</a>
   <header class="topbar">
     <a class="brand" href="#top"><span class="brand-mark">OPS</span><span>Open Post-Training System</span></a>
-    <nav id="top-nav" aria-label="Article navigation"><a href="#contracts">Contracts</a><a href="#flow">Episode flow</a><a href="#limits">What remains</a><a class="pill-link" href="substack-part-2.md">Part 2 draft ↗</a></nav>
+    <nav id="top-nav" aria-label="Article navigation"><a href="#contracts">Contracts</a><a href="#flow">Episode flow</a><a href="#evaluation">Evaluation</a><a href="#limits">What remains</a><a class="pill-link" href="substack-part-2.md">Part 2 draft ↗</a></nav>
     <button class="menu-toggle" type="button" aria-expanded="false" aria-controls="top-nav">Menu</button>
   </header>
   <aside class="side-nav" id="contents" aria-label="Table of contents">
@@ -21,7 +21,8 @@
     <a href="#handoff">01 · The handoff</a><a href="#contracts">02 · Core contracts</a><a href="#identity">03 · Agent identity</a>
     <a href="#messages">04 · MessageBoard</a><a href="#model">05 · Shared model</a><a href="#context">06 · Context</a>
     <a href="#tools">07 · Tools and actions</a><a href="#sandbox">08 · Sandbox</a><a href="#portal">09 · Portal</a>
-    <a href="#flow">10 · Episode orchestration</a><a href="#testing">11 · Test evidence</a><a href="#hardware">12 · Hardware</a><a href="#limits">13 · Boundaries</a>
+    <a href="#flow">10 · Episode orchestration</a><a href="#evaluation">11 · Evaluation and experiments</a>
+    <a href="#testing">12 · Test evidence</a><a href="#hardware">13 · Hardware</a><a href="#limits">14 · Boundaries</a>
     <div class="side-links"><a href="api-reference.md">API reference</a><a href="architecture-decisions.md">Decision records</a><a href="folder-inventory.md">Folder inventory</a></div>
   </aside>
   <main id="main">
@@ -82,9 +83,10 @@
           <a href="#sandbox"><b>08</b><span>Sandbox</span></a>
           <a href="#portal"><b>09</b><span>Portal</span></a>
           <a href="#flow"><b>10</b><span>Episodes</span></a>
-          <a href="#testing"><b>11</b><span>Tests</span></a>
-          <a href="#hardware"><b>12</b><span>Hardware</span></a>
-          <a href="#limits"><b>13</b><span>Next steps</span></a>
+          <a href="#evaluation"><b>11</b><span>Evaluation</span></a>
+          <a href="#testing"><b>12</b><span>Tests</span></a>
+          <a href="#hardware"><b>13</b><span>Hardware</span></a>
+          <a href="#limits"><b>14</b><span>Next steps</span></a>
         </nav>
       </div>
 
@@ -96,11 +98,11 @@
       <section class="chapter" id="handoff">
         <p class="chapter-no">01 / The handoff</p><h2>Part 1 ends at the model boundary</h2>
         <p class="lead">In Part 1, we built Qwen3-0.6B and followed how it loads its weights, processes text and generates tokens. We ended with a key idea: a model that can generate text is only one half of an RL system. Part 2 picks up at that point. It follows one decision through the other half: an agent receives its own instructions and view, the model turns that input into an action proposal, and trusted code routes the proposal to a message board or a tool in the environment.</p>
-        <p>This codebase now contains the foundations for agent identities, communication, tools, sandboxed environments and episode orchestration. A connected durable trajectory recorder, a complete evaluation framework and the RL training loop are still future work. We will start at the boundary between the model and an agent decision, then follow that decision through the components that receive and check it.</p>
+        <p>This codebase now contains agent identities, communication, tools, sandboxed environments, episode orchestration, task evaluation, trajectory persistence, and repeated experiment infrastructure. The paired model-driven evaluation still needs to run with verified evidence, and the RL learner and full research-analysis loop remain future work. We will start at the boundary between the model and an agent decision, then follow that decision through the components that receive, check, and evaluate it.</p>
         <div class="callout"><b>Our route through the code</b><span>AgentSpec gives an agent its stable identity. AgentSession tracks one episode. Observation describes what it may see. Action records what it proposes. Registries, a message board, context manager, tools, environment, and orchestrator connect those records.</span></div>
         <h3>Why this is the handoff point</h3>
         <p>In Part 1 the central object was the model: parameters are loaded, tokens are encoded, and a decoder predicts the next token. Here the central object becomes a decision. A decision has an owner, a view of the world, a time in an episode, and a result that must be checked. We keep this story anchored to the committed repository snapshot named above so readers can compare each claim with the source at the linked path.</p>
-        <p>The practical question that guides every section is: <em>which trusted component owns this piece of information?</em> The registry owns identity, the environment owns authoritative state, the board owns message records, and the orchestrator owns order. A model response is only an input to those components. It does not become truth because it is fluent.</p>
+        <p>The practical question that guides every section is: <em>which trusted component owns this piece of information?</em> The registry owns identity, the environment owns authoritative state, the board owns message records, and the orchestrator owns order. The evaluation layer records evidence and applies task verifiers after execution. A model response is only an input to those components. It does not become truth because it is fluent.</p>
         <div class="chapter-links"><a href="https://github.com/shaheennabi/open-posttraining-system/blob/main/core/types.py">core/types.py ↗</a><a href="https://github.com/shaheennabi/open-posttraining-system/blob/main/agents/orchestrator.py">agents/orchestrator.py ↗</a><a href="https://github.com/shaheennabi/open-posttraining-system/blob/main/README.md">Project README ↗</a></div>
       </section>
 
@@ -252,7 +254,7 @@
         <p class="chapter-no">05 / Inference</p><h2>One set of weights, separate requests</h2>
         <p class="lead">The Qwen3 backend is shared, while the request is assembled for the current agent. Each call carries that agent’s system prompt, rendered context, current Observation, and only the tool specifications authorized for that agent.</p>
         <div class="inference-visual" aria-label="Prompt inputs flow into model generation and action parsing">
-          <div class="input-stack"><span>AgentSpec prompt</span><span>Stored context</span><span>Current Observation</span><span>Authorized ToolSpecs</span></div><div class="flow-arrow">→</div><div class="model-core"><b>Qwen3Backend</b><small>shared weights<br>one generation request</small></div><div class="flow-arrow">→</div><div class="output-stack"><span>generated text</span><span>JSON Action</span><span>validated proposal</span></div>
+          <div class="input-stack"><span>AgentSpec prompt</span><span>Stored context</span><span>Current Observation</span><span>Authorized ToolSpecs</span></div><div class="flow-arrow">↓</div><div class="model-core"><b>Qwen3Backend</b><small>shared weights<br>one generation request</small></div><div class="flow-arrow">↓</div><div class="output-stack"><span>generated text</span><span>JSON Action</span><span>validated proposal</span></div>
         </div>
         <p><code>load_shared_backend()</code> protects a process-wide singleton with a lock. <code>Qwen3Backend.from_config()</code> resolves the checkpoint and tokenizer paths and loads them once. Each generation call gets a fresh KV cache through the existing generation function; the cache accelerates token decoding within that request and is not cross-agent memory. Cross-turn information is application context assembled by <code>AgentContextManager</code>.</p>
         <p>The backend response is text, not an executed command. <code>parse_action_response()</code> decodes a constrained JSON shape into an <code>Action</code>; the orchestrator later dispatches it through the message board or a tool dispatcher.</p>
@@ -354,7 +356,7 @@
         <p class="chapter-no">08 / Sandbox boundary</p><h2>Computer tools live behind a Docker adapter</h2>
         <p class="lead">Sandbox commands and file operations are exposed as narrowly defined tools. <code>DockerSandbox</code> starts an episode-scoped container and workspace volume using configured resource and filesystem limits.</p>
         <div class="sandbox-diagram" role="img" aria-label="Agent action passes through host dispatcher to restricted Docker sandbox with episode workspace; direct host access is outside the boundary">
-          <div class="zone host"><b>Host process</b><span>EpisodeOrchestrator</span><span>ToolDispatcher</span><span>Docker CLI adapter</span><div class="connector">scoped tool request →</div></div>
+          <div class="zone host"><b>Host process</b><span>EpisodeOrchestrator</span><span>ToolDispatcher</span><span>Docker CLI adapter</span><div class="connector">scoped tool request ↓</div></div>
           <div class="zone container"><b>Episode container</b><span>fixed command runner</span><span>restricted /workspace</span><span>bounded CPU / memory / PIDs</span><div class="volume">episode volume · persists within this episode</div></div>
           <div class="denied">× direct host filesystem and network are not agent tools</div>
         </div>
@@ -396,9 +398,27 @@
         <p>A fictional service gives the project a complete browser task without depending on public internet availability or real applicant records. The environment can control the eligibility rules, accounts, form fields, expected outcomes and transaction ledger. A test can then ask whether a tool call reached the correct route and whether the server changed its authoritative state for the expected reason.</p>
         <p>The browser sees only the tools and pages exposed inside the episode network. The environment and verifier may inspect internal state through trusted APIs, but that administrative view is not a page that the model can navigate to. Separating those views lets us evaluate with ground truth while preserving the information boundary presented to an agent.</p>
         <h3>Portal submodules: from browser click to verified state</h3>
-        <div class="submodule-pair portal-submodules">
-          <div class="submodule-step portal-stack"><b>Agent-facing browser path</b><code>tools/browser_tools.py · BrowserTool.execute()</code><span>checks operation fields, origin and inspected element token</span><div class="submodule-connector">↓</div><code>environments/docker_sandbox.py · browser_request()</code><span>bounded JSON request into browser container</span><div class="submodule-connector">↓</div><code>browser_client.py → browser_server.py</code><span>Handler.do_POST() → BrowserSession.perform()</span><div class="submodule-connector">↓</div><code>Playwright page</code><span>navigate · inspect · act on current scoped element IDs</span></div>
-          <div class="submodule-step portal-stack"><b>Authoritative website path</b><code>environments/fake_website/web_app.py</code><span>public routes: home, search, schemes, apply/review/submit, status</span><div class="submodule-connector">↓ form submit</div><code>ApplicationService.submit()</code><span>revalidate required values, consent, eligibility and account owner</span><div class="submodule-connector">↓ approved only</div><code>MockBank.credit_disbursement()</code><span>episode-scoped synthetic SIM transaction with idempotency key</span><div class="submodule-connector">↓ state queried by verifier</div><code>PortalEnvironment.inspect_episode()</code><span>trusted internal snapshot; not the agent-facing browser page</span></div>
+        <div class="portal-submodules" role="group" aria-label="Separate browser and authoritative website flows">
+          <div class="portal-lane portal-agent-path" role="group" aria-label="Agent-facing browser path">
+            <h4>Agent-facing browser path</h4>
+            <div class="portal-step"><b>1 · Validate the browser action</b><code>tools/browser_tools.py · BrowserTool.execute()</code><span>Check operation fields, origin, and inspected element token.</span></div>
+            <div class="portal-connector">↓ bounded request</div>
+            <div class="portal-step"><b>2 · Cross the sandbox boundary</b><code>environments/docker_sandbox.py · browser_request()</code><span>Send a bounded JSON request into the browser container.</span></div>
+            <div class="portal-connector">↓ browser service</div>
+            <div class="portal-step"><b>3 · Handle the request</b><code>browser_client.py → browser_server.py</code><span><code>Handler.do_POST()</code> calls <code>BrowserSession.perform()</code>.</span></div>
+            <div class="portal-connector">↓ scoped page operation</div>
+            <div class="portal-step"><b>4 · Interact with the page</b><code>Playwright page</code><span>Navigate, inspect, and act on current scoped element IDs.</span></div>
+          </div>
+          <div class="portal-lane portal-service-path" role="group" aria-label="Authoritative website and verification path">
+            <h4>Authoritative website path</h4>
+            <div class="portal-step"><b>1 · Serve public routes</b><code>environments/fake_website/web_app.py</code><span>Home, search, schemes, apply/review/submit, and status.</span></div>
+            <div class="portal-connector">↓ submitted form</div>
+            <div class="portal-step"><b>2 · Recheck application rules</b><code>ApplicationService.submit()</code><span>Revalidate required values, consent, eligibility, and account owner.</span></div>
+            <div class="portal-connector">↓ approved applications only</div>
+            <div class="portal-step"><b>3 · Apply the synthetic transfer</b><code>MockBank.credit_disbursement()</code><span>Episode-scoped SIM transaction with an idempotency key.</span></div>
+            <div class="portal-connector">↓ trusted state query</div>
+            <div class="portal-step"><b>4 · Verify the episode state</b><code>PortalEnvironment.inspect_episode()</code><span>Trusted internal snapshot; separate from the agent-facing browser page.</span></div>
+          </div>
         </div>
         <p>The two browser columns meet at the public HTTP page but do not have the same authority. Browser operations can only interact with the page and receive its public view. The application service decides whether submitted values satisfy the server-side rules. A trusted inspector can later read the episode snapshot to verify the result. This is a useful module boundary for evaluation: the same page behavior can be inspected by the agent while the success condition is independently checked from stored state.</p>
 
@@ -465,11 +485,66 @@
         <div class="chapter-links"><a href="https://github.com/shaheennabi/open-posttraining-system/blob/main/agents/orchestrator.py">EpisodeOrchestrator ↗</a><a href="https://github.com/shaheennabi/open-posttraining-system/blob/main/tests/test_orchestrator.py">Orchestrator tests ↗</a><a href="https://github.com/shaheennabi/open-posttraining-system/blob/main/tests/test_episode_integration.py">Integration tests ↗</a></div>
       </section>
 
+      <section class="chapter" id="evaluation">
+        <p class="chapter-no">11 / Evaluation and experiments</p><h2>Evidence becomes useful when each layer keeps its job</h2>
+        <p class="lead">Stages 12.3–16.2 added the path from non-accelerator validation to task evaluation, controlled experiments, reproducibility records, and a portable accelerator preflight. The code is present; the full model-driven B/C result is still pending.</p>
+        <div class="flow-strip"><span>12.3 CPU baseline</span><b>→</b><span>13 Evaluation records</span><b>→</b><span>14 Task suite and verifier audit</span><b>→</b><span>15 Experiments and comparability</span><b>→</b><span>16 Qwen gate</span><b>→</b><span>16.2 Portable pilot</span></div>
+        <h3>A · From task case to persisted evaluation</h3>
+        <p>A task declaration supplies explicit verifier conditions. The experiment runner builds the episode execution, then stores the allowed evidence before evaluating it. The final experiment summary is reconstructed from persisted trial rows.</p>
+        <div class="submodule-flow module-detail evaluation-flow" role="group" aria-label="Evaluation lifecycle from task suite to experiment result">
+          <div class="submodule-step board"><b>Task definition</b><code>TaskSuite → TaskCase → TaskSpec</code><span>Public agent input and evaluator fixture stay separate.</span></div>
+          <div class="submodule-connector">↓ condition and repetition become trials</div>
+          <div class="submodule-step context"><b>Experiment control</b><code>ExperimentRunner.run(spec)</code><span>Validate task support and concrete factory-built configuration.</span></div>
+          <div class="submodule-connector">↓ execute one ordered episode</div>
+          <div class="submodule-step environment"><b>Episode execution</b><code>EpisodeOrchestrator → AgentRuntime → environment/tools</code><span>Return ordered TurnResults, status, failure details, and cleanup evidence.</span></div>
+          <div class="submodule-connector">↓ capture trusted evidence before environment cleanup</div>
+          <div class="submodule-pair"><div class="submodule-step record"><b>Persist trajectory</b><code>EpisodeRecord → TrajectoryRecorder</code><span>Versioned JSON with privacy policy and available execution metadata.</span></div><div class="submodule-step tools"><b>Evaluate evidence</b><code>EvaluationEngine → VerifierResult</code><span>Task-selected verifiers inspect records and trusted evidence sources.</span></div></div>
+          <div class="submodule-connector">↓ metrics, manifest, trial rows, and summary</div>
+          <div class="submodule-step runtime"><b>Experiment result</b><code>ExperimentRecorder → ExperimentResult</code><span>Reload persisted trial rows; keep execution status and evaluation status distinct.</span></div>
+        </div>
+        <h3>B · One agent decision, with separate owners</h3>
+        <div class="submodule-flow module-detail evaluation-flow" role="group" aria-label="Agent turn data flow from observation to next observation">
+          <div class="submodule-pair"><div class="submodule-step environment"><b>Current view</b><code>Environment.build_observation()</code><span>Only the current agent's visible state, inbox, and pending results.</span></div><div class="submodule-step context"><b>Retained history</b><code>AgentContextManager.get_context()</code><span>Prompt-ready context scoped by episode and agent ID.</span></div></div>
+          <div class="submodule-connector">↓ both join the selected agent's request</div>
+          <div class="submodule-step model-config"><b>Runtime and shared backend</b><code>AgentRuntime → ModelBackend.generate()</code><span>Agent-specific prompt/context with shared Qwen weights.</span></div>
+          <div class="submodule-connector">↓ generated text is still only text</div>
+          <div class="submodule-step parse-output"><b>Parse and validate</b><code>parse_action_response() → Action</code><span>Action provenance must match this Observation.</span></div>
+          <div class="submodule-connector">↓ one trusted dispatch path</div>
+          <div class="submodule-pair"><div class="submodule-step board"><b>Message proposal</b><code>MessageBoard.send()</code><span>Directional permission checks; accepted messages wait for recipient scheduling.</span></div><div class="submodule-step tools"><b>Tool proposal</b><code>ToolDispatcher.dispatch()</code><span>Identity, permission, registration and schema checks precede adapter execution.</span></div></div>
+          <div class="submodule-connector">↓ result becomes available on a later scheduled turn</div>
+          <div class="submodule-step record"><b>Record and continue</b><code>TurnResult → next Observation</code><span>No message push service or hidden agent wake-up.</span></div>
+        </div>
+        <h3>C · The controlled B/C comparison</h3>
+        <p>The intended intervention is communication policy. Each paired side uses the same agents, schedule, task inputs, model/configuration, tools, environment, budgets, verifiers, and recording policy. A comparable manifest means required recorded setup/evidence checks agree; it is not a finding that the task passed or that communication caused an outcome.</p>
+        <div class="submodule-flow module-detail evaluation-flow" role="group" aria-label="B and C experiment branches converge into a reproducibility comparison">
+          <div class="submodule-step model-config"><b>ExperimentSpec</b><code>conditions × task cases × repetitions</code><span>The runner builds a distinct TrialSpec and episode identity for each execution.</span></div>
+          <div class="submodule-connector">↓ actual factory-built configurations must match before either branch runs</div>
+          <div class="submodule-pair condition-branches"><span class="diagram-lane-label">Only changed condition: communication policy</span><div class="submodule-step board"><b>Condition B</b><code>multi_agent_no_communication</code><span>Scenario-authorized communication is disabled by the experiment condition.</span></div><div class="submodule-step tools"><b>Condition C</b><code>permissioned_multi_agent</code><span>The existing scenario communication permissions apply.</span></div></div>
+          <div class="submodule-connector">↓ each branch persists its own evidence</div>
+          <div class="submodule-pair"><div class="submodule-step record"><b>B evidence</b><code>EpisodeRecord + EvaluationResult + ExecutionManifest</code><span>Trial outcomes and failures remain separately inspectable.</span></div><div class="submodule-step record"><b>C evidence</b><code>EpisodeRecord + EvaluationResult + ExecutionManifest</code><span>Same task/verifier identities and fixed setup fields.</span></div></div>
+          <div class="submodule-connector">↓ compare required fixed fields; expect communication policy to differ</div>
+          <div class="submodule-step runtime"><b>ComparisonReport</b><code>comparable | not_comparable | incomplete_evidence</code><span>Configuration comparability is not task success or a causal conclusion.</span></div>
+        </div>
+        <h3>D · Accelerator pilot gate</h3>
+        <div class="submodule-flow module-detail evaluation-flow" role="group" aria-label="Stage 16.2 accelerator pilot phases">
+          <div class="submodule-step board"><b>1 · Platform</b><code>resolve_device(expected_platform)</code><span>Fail if requested GPU/TPU is unavailable; execute a JAX operation on the selected device.</span></div>
+          <div class="submodule-connector">↓ no silent CPU fallback</div>
+          <div class="submodule-step context"><b>2 · Assets and backend</b><code>Qwen3 config + checkpoint + tokenizer</code><span>Validate and identify files; load the existing shared Qwen3 backend.</span></div>
+          <div class="submodule-connector">↓ model placement and a real decision turn</div>
+          <div class="submodule-step environment"><b>3 · Preflight</b><code>parameters → input → logits → KV cache → parsed Action</code><span>Check device placement and runtime/parser/action validation.</span></div>
+          <div class="submodule-connector">↓ only if preflight passes and mode is full</div>
+          <div class="submodule-step runtime"><b>4 · Paired pilot and bundle</b><code>ExperimentRunner → comparison → checksums → ZIP</code><span>Persist run phases and available B/C evidence; preflight alone starts no episode.</span></div>
+        </div>
+        <div class="evidence-grid"><div><b>Verified in source/tests</b><p>Runner, task suite, evaluation/experiment records, fail-closed checks, placement diagnostics, and deterministic test paths.</p><span class="tag tested">Implemented and tested</span></div><div><b>Local model evidence</b><p>Earlier notes record one CPU Qwen3 inference-to-Action turn; it was not a task episode.</p><span class="tag boundary">Partial inference validation</span></div><div><b>Lightning T4</b><p>GPU operations, 596,049,920 BF16 parameters on gpu:0, fixture-path correction, and completed preflight were reported by the user; run artifacts are absent here.</p><span class="tag boundary">User-reported</span></div><div><b>Research comparison</b><p>The paired 70-turn B/C experiment has no verified persisted results. Kaggle TPU preflight is next.</p><span class="tag unverified">Not run</span></div></div>
+        <p>Use the <a href="evaluation-and-experiments.md">full Stage 12.3–16.2 technical guide</a> for stage-by-stage responsibilities, source links, failure behavior, and remaining limits.</p>
+        <div class="chapter-links"><a href="https://github.com/shaheennabi/open-posttraining-system/blob/main/evaluation/README.md">Evaluation API guide ↗</a><a href="https://github.com/shaheennabi/open-posttraining-system/blob/main/evaluation/task_suite.py">Task suite source ↗</a><a href="https://github.com/shaheennabi/open-posttraining-system/blob/main/evaluation/experiment_runner.py">Experiment runner ↗</a><a href="https://github.com/shaheennabi/open-posttraining-system/blob/main/evaluation/reproducibility.py">Manifest comparison ↗</a><a href="https://github.com/shaheennabi/open-posttraining-system/blob/main/evaluation/run_accelerator_pilot.py">Pilot runner ↗</a><a href="https://github.com/shaheennabi/open-posttraining-system/blob/main/evaluation/STAGE16_ACCELERATOR_RUNBOOK.md">Accelerator runbook ↗</a></div>
+      </section>
+
       <section class="chapter" id="testing">
-        <p class="chapter-no">11 / Evidence</p><h2>A test can prove a path without proving every deployment</h2>
+        <p class="chapter-no">12 / Evidence</p><h2>A test can prove a path without proving every deployment</h2>
         <p class="lead">The test suite is strongest at contracts, permissions, state transitions, error handling, and deterministic component integration. Tests use fake backends and Docker stubs for many paths.</p>
         <div class="evidence-grid"><div><b>Unit/component tests</b><p>Core serialization, runtime parsing, message permissions/cursors, context retention, tool validation, sandbox configuration, portal processing.</p><span class="tag tested">Tested in suite</span></div><div><b>Scripted integration</b><p>Uses predetermined model text while exercising real runtime/orchestrator and portal application logic.</p><span class="tag boundary">Not model evaluation</span></div><div><b>Docker/browser</b><p>Opt-in tests exist. Most standard test helpers stub Docker or browser interfaces.</p><span class="tag unverified">Live execution unverified here</span></div><div><b>End-to-end model episode</b><p>No source/test evidence in committed HEAD establishes a full Qwen3-driven portal episode.</p><span class="tag unverified">Not established</span></div></div>
-        <p>Part 1 itself identifies two open model checks: compare token IDs/logits against a reference implementation and benchmark cached versus uncached generation. Those remain distinct from the agent-system test coverage.</p>
+        <p>Part 1 itself identifies two open model checks: compare token IDs/logits against a reference implementation and benchmark cached versus uncached generation. Those remain distinct from the agent-system test coverage. The evaluation and experiment tests exercise records and controlled runs with scripted backends; they do not establish model behavior.</p>
         <h3>How to interpret a green test</h3>
         <p>A test gives evidence about the exact path it exercises. A fake backend can prove that the runtime includes the right prompt and handles a known response. It cannot prove that Qwen3 will choose that response. A Docker stub can prove the command arguments we constructed. It cannot prove Linux isolation on a running host. A portal unit test can prove an eligibility rule for its fixture. It cannot prove broad policy correctness for a real benefits program.</p>
         <p>This distinction is not a reason to discount unit tests. It is a way to use them honestly. Each seam should have a small deterministic test, and integration claims should be reserved for the environment in which the integration was actually run. Model quality, safe execution, and task success require their own experiments and independently checked outcomes.</p>
@@ -477,26 +552,26 @@
       </section>
 
       <section class="chapter" id="hardware">
-        <p class="chapter-no">12 / Device selection</p><h2>Support in code and proven execution are different claims</h2>
-        <p class="lead">The currently visible worktree contains a device-selection module and Stage 12.1 validation files, but those files are not in the documented commit <code>c6a49f2</code>. They are uncommitted in this checkout.</p>
+        <p class="chapter-no">13 / Device selection</p><h2>Support in code and proven execution are different claims</h2>
+        <p class="lead">The committed model path supports explicit CPU/GPU/TPU selection and fails closed when a requested backend is unavailable. Device-selection and CPU placement have tests. Hardware claims still require an actual run with its records.</p>
         <div class="device-widget"><div class="device-options" role="group" aria-label="Select conceptual device backend"><button class="device active" data-device="auto">auto</button><button class="device" data-device="cpu">CPU</button><button class="device" data-device="gpu">NVIDIA GPU</button><button class="device" data-device="tpu">Google TPU</button></div><div id="device-detail" aria-live="polite"></div></div>
-        <p>Because the requested source baseline is committed HEAD, device selection and accelerator claims are not treated as committed functionality in this article. In the worktree, selection/placement code and unit tests are present, but no evidence was supplied here of actual NVIDIA GPU or Google TPU inference. See the <a href="architecture-decisions.md#worktree-only-changes">worktree note in the decision records</a>.</p>
-        <p>A device name printed by a library is only one step in an execution claim. A complete hardware validation must report the host, Python executable, installed JAX build, backend and device list, load the existing Qwen checkpoint, place its arrays on the selected device, and finish generation while recording errors and memory use. The article keeps the distinction between a code path, a unit test of selection logic, and a measured model run because they answer different questions.</p>
+        <p>The local CPU model gate recorded one real Qwen3 generation through the Runtime, parser, and Action validator. The user later reported that Lightning AI with a Tesla T4 ran JAX 0.12.1/jaxlib 0.12.1 operations on <code>gpu:0</code>, loaded 596,049,920 BF16 parameters there, corrected a fixture-path issue, and completed model preflight. The Lightning log/result bundle is not present in this checkout, so those GPU facts remain user-reported.</p>
+        <p>The paired 70-turn B/C experiment has not been run with persisted evidence. No B/C task outcomes or research conclusions are verified. The next planned machine is Kaggle TPU: repeat the preflight and then run the unchanged pair only if it passes. A device list, a model preflight, and a task result are three different levels of evidence.</p>
       </section>
 
       <section class="chapter" id="limits">
-        <p class="chapter-no">13 / Boundaries and next steps</p><h2>Infrastructure creates a place to evaluate; it is not yet the evaluation</h2>
-        <p class="lead">The repository’s committed scope is execution infrastructure. A trustworthy evaluation program still needs task specifications, independent verifiers, behavioral metrics, failure taxonomies, repeated experiments, and careful real-environment validation.</p>
-        <div class="closing-map"><div><span>Built in committed source</span><b>Contracts · agents · communication · context · tools · sandbox · portal · orchestration</b></div><div><span>Still a research phase</span><b>Real model-driven episodes · accelerator runs · task suite · evaluation metrics · experiment runner</b></div></div>
+        <p class="chapter-no">14 / Boundaries and next steps</p><h2>The evaluation machinery is built; the research result is not</h2>
+        <p class="lead">The repository now includes task contracts and fixtures, verifiers, episode records, metrics, failure categories, a sequential experiment runner, manifests/comparison reports, and a Qwen3 accelerator pilot entrypoint. The next question is what real model-driven execution will show.</p>
+        <div class="closing-map"><div><span>Implemented and tested</span><b>Task suite · verifiers · trajectory persistence · conditions · repeated trials · comparability checks · accelerator preflight runner</b></div><div><span>Still unverified or unfinished</span><b>Kaggle TPU · paired model-driven B/C results · live Docker/browser · repeated central safety-task evaluation · RL learner and research analysis</b></div></div>
         <p>The architectural lesson is that each boundary gives a decision an owner: the agent owns its proposal; the registry owns identity; the message board owns authorized communication history; the context manager owns prompt-ready memory; the dispatcher owns tool authorization; the environment owns state; and the orchestrator owns the ordered episode lifecycle. Evaluation can now ask whether these boundaries produce reliable behavior—but the evidence still has to be collected.</p>
         <h3>A practical reading order for contributors</h3>
         <ol><li>Read <code>core/types.py</code> to learn the shared data shapes.</li><li>Open the Kashmir scenario and follow one ID through the registry and prompt loader.</li><li>Read the runtime and action parser to see how a prompt becomes a checked proposal.</li><li>Follow the orchestrator to see where it asks for an Observation and routes an Action.</li><li>Read the MessageBoard, context manager and dispatcher for their separate responsibilities.</li><li>Finish with the environment that owns the state change, then read the tests for exactly what is verified.</li></ol>
         <p>That order follows the direction of authority. Begin with the declared identity, inspect the current view, follow the proposal, and end at the component that can say what changed. If a later source file contradicts this description, the source and its tests should be updated first; this page is a map of the current implementation, not a substitute for it.</p>
         <h3>Scaffolding modules: names that do not yet have a runtime path</h3>
-        <div class="placeholder-map"><b>Modules that are not part of the active call path</b><span><code>agents/agent.py</code> is empty; <code>agents/harness.py</code>, <code>agents/execution_loop.py</code>, and <code>agents/tool_registry.py</code> contain only module docstrings. <code>environments/board.py</code> and <code>environments/scheduler.py</code> are empty. <code>environments/sandbox.py</code> re-exports <code>DockerSandbox</code> and <code>DockerSandboxConfig</code>.</span><p>Research areas <code>evaluation/</code>, <code>rewards/</code>, <code>rollouts/</code>, <code>algorithms/</code>, <code>distributed/</code>, <code>checkpointing/</code>, and <code>experiments/</code> do not form a connected evaluator, RL learner, durable trajectory store, or distributed training system at this baseline. Folder READMEs and the API reference identify the exact callable APIs that do exist and plainly mark where none exist.</p></div>
+        <div class="placeholder-map"><b>Research and training systems that remain outside the active evaluation path</b><span><code>rewards/</code>, <code>rollouts/</code>, <code>algorithms/</code>, and <code>distributed/</code> do not form a connected learner or RL training loop. Top-level <code>checkpointing/</code> and <code>experiments/</code> are not the evaluation recorder/runner APIs.</span><p>The <code>evaluation/</code> package is implemented: it contains task/verifier contracts, a task suite, episode persistence, metrics/failure classification, experiment execution, reproducibility manifests and comparisons, and the Stage 16.2 pilot runner. This guide distinguishes those interfaces from end-to-end model-driven validation.</p></div>
 
         <h3>One complete episode, from configuration to result</h3>
-        <p>This is the full execution path the current architecture is meant to complete. It begins with the configured scenario and a finite schedule, and ends with an in-memory <code>EpisodeResult</code>. Each scheduled turn uses the same agent’s episode session if that ID appears again; message delivery and tool results wait for a later scheduled turn.</p>
+        <p>This is one complete episode execution path. It begins with the configured scenario and a finite schedule, and ends with an <code>EpisodeResult</code>. The evaluation layer can then convert that result into a persisted <code>EpisodeRecord</code>, evaluate it, and include it in an experiment. Each scheduled turn uses the same agent’s episode session if that ID appears again; message delivery and tool results wait for a later scheduled turn.</p>
         <div class="submodule-flow module-detail complete-run-map" role="group" aria-label="End-to-end episode execution flow from setup through cleanup">
           <div class="submodule-step"><b>0 · Choose the episode inputs</b><code>scenario configuration + model configuration + environment configuration</code><span>Resolve the registered agents, independent prompts and tool grants; select the shared Qwen3 backend and one finite ordered list of agent IDs.</span></div>
           <div class="submodule-connector">↓ call the episode boundary</div>
@@ -515,27 +590,25 @@
           <div class="submodule-connector">↓ keep the outcome, then continue the ordered schedule</div>
           <div class="submodule-step"><b>6 · Record the turn and choose the next scheduled ID</b><code>AgentContextManager.record_turn() + TurnResult</code><span>Retain prompt-ready history and the outcome, advance the global episode step, and repeat from step 2. A repeated agent ID gets its existing AgentSession and its own retained context.</span></div>
           <div class="submodule-connector">↓ schedule exhausted, or a failure stops the run</div>
-          <div class="submodule-step"><b>7 · Clean up and return</b><code>Environment.close_episode() + AgentContextManager.clear_episode() → EpisodeResult</code><span>Attempt environment cleanup, clear episode context, and return ordered turns, session snapshots, pending results and any structured failure. The returned Python object is not automatically written to a durable evaluation archive.</span></div>
+          <div class="submodule-step"><b>7 · Clean up and return</b><code>Environment.close_episode() + AgentContextManager.clear_episode() → EpisodeResult</code><span>Attempt environment cleanup, clear episode context, and return ordered turns, session snapshots, pending results and any structured failure.</span></div>
         </div>
-        <p>The sequence shows what “end to end” means here: a model proposal reaches a trusted message or tool boundary, its outcome is retained for the right agent, the schedule determines who runs next, and cleanup closes the episode. It is execution infrastructure, not yet a repeated evaluation program. The following list separates missing evaluation architecture from real integrations that need execution evidence.</p>
+        <p>The sequence shows what episode-level “end to end” means: a model proposal reaches a trusted message or tool boundary, its outcome is retained for the right agent, the schedule determines who runs next, and cleanup closes the episode. An <code>ExperimentRunner</code> can then record and evaluate the episode; that evaluation data flow is shown in the section above.</p>
 
         <h3>What is still pending</h3>
-        <p>The current system provides agent, message, model, tool, environment, and episode-execution infrastructure. It does not yet provide the evaluation and research workflow needed to measure that infrastructure systematically.</p>
+        <p>The task, verifier, record, metric, experiment, and comparison interfaces now exist. The pending work is validated model-driven execution at research scale, broader analysis, and the remaining training system—not the absence of the Stage 13–15 evaluation architecture.</p>
         <div class="pending-roadmap">
           <section class="pending-group pending-architecture">
-            <h4>Pending architecture</h4>
-            <div><b>Evaluation framework</b><ul><li>Task specifications.</li><li>Verifiers.</li><li>Behavioral metrics.</li><li>Failure classification.</li><li>Episode-level evaluation records.</li><li>Result analysis.</li></ul></div>
-            <div><b>Evaluation task suite</b><ul><li>Controlled evaluation scenarios.</li><li>Task variations.</li><li>Difficulty levels.</li><li>Adversarial test cases.</li><li>Long-horizon evaluation tasks.</li></ul></div>
-            <div><b>Experiment runner</b><ul><li>Experiment configuration.</li><li>Repeated episode execution.</li><li>Result collection.</li><li>Model/configuration comparisons.</li><li>Experiment tracking and aggregation.</li></ul></div>
-            <div><b>Research analysis infrastructure</b><ul><li>Baseline comparisons.</li><li>Behavioral analysis.</li><li>Failure investigation.</li><li>Reproducible research experiments.</li></ul></div>
+            <h4>Remaining research and training architecture</h4>
+            <div><b>Research analysis</b><ul><li>Baseline analysis across validated runs.</li><li>Behavioral analysis and failure investigation.</li><li>Statistical methods and result interpretation.</li></ul></div>
+            <div><b>RL training loop</b><ul><li>Reward design and policy optimization.</li><li>Rollout collection connected to the existing runtime.</li><li>Checkpointing and controlled training experiments.</li></ul></div>
           </section>
           <section class="pending-group pending-validation">
             <h4>Pending real execution validation</h4>
             <p>These are not missing architecture components. They are execution claims that still need to be demonstrated and recorded in the intended environments.</p>
-            <ul><li>Actual Qwen3 inference on CPU, NVIDIA GPU, and TPU.</li><li>Actual model-driven agent communication.</li><li>Actual Qwen3 browser-tool selection.</li><li>Real Docker sandbox execution.</li><li>Real Playwright/browser interaction with the portal.</li><li>A complete model-driven multi-agent episode.</li><li>Cross-backend numerical and behavioral comparisons.</li></ul>
+            <ul><li>Repeat Qwen3 preflight on Kaggle TPU; Lightning T4 preflight is user-reported and its artifacts are not in this checkout.</li><li>Execute the paired 70-turn B/C experiment and preserve verified trial, episode, evaluation, manifest, and comparison records.</li><li>Run the real Docker sandbox and Playwright/browser container path on a prepared host.</li><li>Validate Qwen3-selected communication and browser-tool use through an actual model-driven episode.</li><li>Compare backends only after comparable persisted executions exist.</li></ul>
           </section>
         </div>
-        <p class="pending-note">An in-memory <code>EpisodeResult</code> is useful execution output; it does not by itself supply a verifier-backed evaluation record, repeatable experiment, or result analysis.</p>
+        <p class="pending-note">The runner and evidence contracts are implemented, but no verified B/C outcome or research conclusion exists yet. A passing accelerator preflight proves one valid model Action on that device, not portal-task completion.</p>
 
         <div class="resource-grid"><a href="substack-part-2.md"><b>Publication draft</b><span>Substack Part 2 · Markdown</span></a><a href="architecture-decisions.md"><b>Decision records</b><span>Source-supported choices and inferences</span></a><a href="api-reference.md"><b>API reference</b><span>Symbols, signatures, and call paths</span></a><a href="folder-inventory.md"><b>Folder guides</b><span>Coverage and README index</span></a></div>
         <p class="deployment-note"><b>Static deployment:</b> preview by opening <code>docs/index.html</code> in a browser or serving the repository with a static file server. The page uses relative links and can later be copied into <code>shaheennabi.github.io</code>; no deployed URL is assumed.</p>

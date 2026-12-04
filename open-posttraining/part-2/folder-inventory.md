@@ -7,7 +7,7 @@ This index points to the README in each maintained project folder. The folder gu
 | Folder | Role in the project | Guide |
 |---|---|---|
 | [Project root](../README.md) | Project overview, dependencies, setup, and links | [README.md](../README.md) |
-| [.github/](../.github/README.md) | GitHub funding metadata | [README](../.github/README.md) |
+| [.github/](../.github/folder-guide.md) | GitHub funding metadata | [README](../.github/folder-guide.md) |
 | [agents/](../agents/README.md) | Agent identity, message board, context, runtime, and episode orchestration | [README](../agents/README.md) |
 | [core/](../core/README.md) | Shared records, validation, and serialization | [README](../core/README.md) |
 | [models/](../models/README.md) | Qwen3 inference and model backend interface | [README](../models/README.md) |

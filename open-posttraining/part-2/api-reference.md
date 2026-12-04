@@ -1,6 +1,6 @@
 # API reference
 
-This guide records the public and execution-critical interfaces in committed source at `7189c897debc2cf4bfb3516c39a447ee7ebc3f29`. It is a practical index, not a promise that every helper in the repository is a stable external API. Internal helpers are identified as such. Types and function signatures below follow Python source; shortened prose does not change their arguments or return values. For the Stage 12.3–16.2 lifecycle, evidence boundaries, and diagrams, see [Evaluation and experiment infrastructure](evaluation-and-experiments.md).
+This guide records the public and execution-critical interfaces in committed source at `c571b52e36896b95784c2084da8c4fb9e42b27c8`. It is a practical index, not a promise that every helper in the repository is a stable external API. Internal helpers are identified as such. Types and function signatures below follow Python source; shortened prose does not change their arguments or return values. For the Stage 12.3–16.2 lifecycle, evidence boundaries, and diagrams, see [Evaluation and experiment infrastructure](evaluation-and-experiments.md).
 
 ## Core contracts — `core/`
 

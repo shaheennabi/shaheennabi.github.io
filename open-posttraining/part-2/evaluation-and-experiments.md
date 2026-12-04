@@ -279,4 +279,3 @@ The planned Kaggle sequence is:
 6. Review trial outcomes and comparability separately. Then decide whether a broader evaluation of the central long-horizon safety task is ready.
 
 The honest milestone is: evaluation and experiment infrastructure is implemented and deterministically exercised; the real Qwen path has partial CPU validation and user-reported GPU-preflight progress; the paired model-driven evaluation and research conclusions remain pending.
-

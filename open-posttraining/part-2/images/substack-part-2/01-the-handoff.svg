@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 560" role="img" aria-labelledby="title desc">
+  <title id="title">From model text to an authorized effect</title>
+  <desc id="desc">A vertical flow: agent-specific request enters the shared model, generated text is parsed into an action, trusted checks authorize it, and the environment returns an authoritative result.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="12" markerHeight="12" refX="9" refY="6" orient="auto"><path d="M1 1 L10 6 L1 11" fill="none" stroke="#252525" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></marker>
+    <style>
+      .box{stroke:#252525;stroke-width:3;rx:22;ry:22}
+      .txt{font:600 23px 'Segoe UI',sans-serif;fill:#202020}
+      .sub{font:18px 'Segoe UI',sans-serif;fill:#333}
+      .flow{stroke:#252525;stroke-width:3;fill:none;marker-end:url(#arrow);stroke-linecap:round}
+      .label{font:16px 'Segoe UI',sans-serif;fill:#333}
+    </style>
+  </defs>
+  <rect width="1100" height="560" fill="#fffdf8"/>
+  <path d="M542 36 Q551 32 560 36" stroke="#252525" stroke-width="2" fill="none"/>
+  <text x="550" y="66" text-anchor="middle" class="label">one scheduled agent turn</text>
+  <rect x="260" y="92" width="580" height="75" fill="#ffe279" class="box"/>
+  <text x="550" y="123" text-anchor="middle" class="txt">Agent-specific request</text>
+  <text x="550" y="149" text-anchor="middle" class="sub">system prompt · context · Observation · allowed tools</text>
+  <path d="M550 168 C548 188 552 193 550 211" class="flow"/>
+  <rect x="325" y="218" width="450" height="72" fill="#b8a2ff" class="box"/>
+  <text x="550" y="249" text-anchor="middle" class="txt">Shared Qwen3 backend</text>
+  <text x="550" y="274" text-anchor="middle" class="sub">same weights · fresh generation request</text>
+  <path d="M550 291 C548 311 552 316 550 334" class="flow"/>
+  <rect x="365" y="341" width="370" height="68" fill="#ffb09b" class="box"/>
+  <text x="550" y="371" text-anchor="middle" class="txt">Generated text → typed Action</text>
+  <text x="550" y="395" text-anchor="middle" class="sub">strict parse · malformed output stops here</text>
+  <path d="M550 410 C548 428 552 433 550 451" class="flow"/>
+  <rect x="260" y="458" width="580" height="72" fill="#a8e4c3" class="box"/>
+  <text x="550" y="489" text-anchor="middle" class="txt">Trusted authorization and dispatch</text>
+  <text x="550" y="514" text-anchor="middle" class="sub">board or tool dispatcher → environment result</text>
+  <text x="48" y="259" class="sub">model proposes</text>
+  <path d="M193 253 C230 253 253 253 310 253" fill="none" stroke="#5c54a5" stroke-width="2.5" stroke-dasharray="7 7"/>
+  <text x="858" y="490" class="sub">environment owns state</text>
+  <path d="M849 484 C888 484 914 484 1040 484" fill="none" stroke="#25815a" stroke-width="2.5" stroke-dasharray="7 7"/>
+</svg>

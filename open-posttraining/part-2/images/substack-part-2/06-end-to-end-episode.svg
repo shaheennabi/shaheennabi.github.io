@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 800" role="img" aria-labelledby="title desc">
+  <title id="title">End-to-end evaluation episode flow</title>
+  <desc id="desc">A vertical flow from task and scenario configuration into the episode orchestrator. Repeated agent turns build observations, generate structured actions, dispatch messages or tools, and update trusted environment state. Episode records flow through verifiers and the experiment runner.</desc>
+  <defs><marker id="arrow" markerWidth="12" markerHeight="12" refX="9" refY="6" orient="auto"><path d="M1 1 L10 6 L1 11" fill="none" stroke="#252525" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></marker><style>.box{stroke:#252525;stroke-width:3;rx:18;ry:18}.h{font:700 19px 'Segoe UI',sans-serif;fill:#222}.p{font:15px 'Segoe UI',sans-serif;fill:#333}.a{stroke:#252525;stroke-width:2.5;fill:none;marker-end:url(#arrow);stroke-linecap:round}</style></defs>
+  <rect width="1120" height="800" fill="#fffdf8"/>
+  <rect x="290" y="24" width="540" height="66" fill="#ffe279" class="box"/><text x="560" y="52" text-anchor="middle" class="h">TaskCase + scenario configuration</text><text x="560" y="75" text-anchor="middle" class="p">public inputs · agent specs · schedule · verifier fixture</text>
+  <path d="M560 92 L560 116" class="a"/>
+  <rect x="290" y="124" width="540" height="66" fill="#b8a2ff" class="box"/><text x="560" y="152" text-anchor="middle" class="h">ExperimentRunner creates a trial</text><text x="560" y="175" text-anchor="middle" class="p">condition · repetition · execution identity</text>
+  <path d="M560 192 L560 216" class="a"/>
+  <rect x="290" y="224" width="540" height="66" fill="#a8e4c3" class="box"/><text x="560" y="252" text-anchor="middle" class="h">EpisodeOrchestrator owns ordered schedule</text><text x="560" y="275" text-anchor="middle" class="p">one AgentSession per agent for this episode</text>
+  <path d="M560 292 L560 317" class="a"/>
+  <rect x="290" y="325" width="540" height="70" fill="#cfe0ff" class="box"/><text x="560" y="354" text-anchor="middle" class="h">Build this agent's Observation and context</text><text x="560" y="379" text-anchor="middle" class="p">private history + addressed messages + pending results</text>
+  <path d="M560 397 L560 421" class="a"/>
+  <rect x="290" y="429" width="540" height="70" fill="#ffb09b" class="box"/><text x="560" y="458" text-anchor="middle" class="h">Runtime → shared Qwen → parsed Action</text><text x="560" y="483" text-anchor="middle" class="p">one agent-specific request · one structured proposal</text>
+  <path d="M560 501 L560 526" class="a"/>
+  <rect x="290" y="534" width="540" height="70" fill="#ffc2d8" class="box"/><text x="560" y="563" text-anchor="middle" class="h">MessageBoard or ToolDispatcher checks</text><text x="560" y="588" text-anchor="middle" class="p">authorized message or bounded tool execution</text>
+  <path d="M560 606 L560 631" class="a"/>
+  <rect x="290" y="639" width="540" height="66" fill="#a8e4c3" class="box"/><text x="560" y="667" text-anchor="middle" class="h">Environment returns result and trusted evidence</text><text x="560" y="690" text-anchor="middle" class="p">repeat for each scheduled turn · then clean up</text>
+  <path d="M560 707 L560 730" class="a"/>
+  <rect x="125" y="738" width="390" height="52" fill="#ffe279" class="box"/><text x="320" y="770" text-anchor="middle" class="h">Trajectory + EpisodeRecord</text>
+  <rect x="605" y="738" width="390" height="52" fill="#b8a2ff" class="box"/><text x="800" y="770" text-anchor="middle" class="h">Verifiers → metrics → trial results</text>
+  <path d="M515 764 L595 764" class="a"/>
+</svg>

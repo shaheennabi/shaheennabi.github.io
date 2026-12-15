@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 610" role="img" aria-labelledby="title desc">
+  <title id="title">Independent agents share one Qwen3 model</title>
+  <desc id="desc">Three agents have separate prompts, sessions and histories. The selected agent's request goes through the shared model backend, while responses return to the selected agent context.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="12" markerHeight="12" refX="9" refY="6" orient="auto"><path d="M1 1 L10 6 L1 11" fill="none" stroke="#252525" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></marker>
+    <style>.box{stroke:#252525;stroke-width:3;rx:20;ry:20}.h{font:700 22px 'Segoe UI',sans-serif;fill:#222}.p{font:17px 'Segoe UI',sans-serif;fill:#333}.a{stroke:#252525;stroke-width:2.7;fill:none;marker-end:url(#arrow);stroke-linecap:round}</style>
+  </defs>
+  <rect width="1100" height="610" fill="#fffdf8"/>
+  <text x="550" y="47" text-anchor="middle" class="h">Ten identities · one set of model weights</text>
+  <rect x="50" y="90" width="285" height="112" fill="#ffe279" class="box"/><text x="192" y="126" text-anchor="middle" class="h">Ubaid · agent_1</text><text x="192" y="157" text-anchor="middle" class="p">AgentSpec + session</text><text x="192" y="182" text-anchor="middle" class="p">private context</text>
+  <rect x="50" y="248" width="285" height="112" fill="#a8e4c3" class="box"/><text x="192" y="284" text-anchor="middle" class="h">Insha · agent_2</text><text x="192" y="315" text-anchor="middle" class="p">AgentSpec + session</text><text x="192" y="340" text-anchor="middle" class="p">private context</text>
+  <rect x="50" y="406" width="285" height="112" fill="#ffc2d8" class="box"/><text x="192" y="442" text-anchor="middle" class="h">Nishat · people_3</text><text x="192" y="473" text-anchor="middle" class="p">AgentSpec + session</text><text x="192" y="498" text-anchor="middle" class="p">private context</text>
+  <text x="192" y="558" text-anchor="middle" class="p">+ seven other independent identities</text>
+  <path d="M336 146 C435 146 446 250 526 275" class="a"/><path d="M337 304 C420 304 447 302 526 302" class="a"/><path d="M336 462 C433 462 445 357 526 329" class="a"/>
+  <rect x="535" y="230" width="270" height="150" fill="#b8a2ff" class="box"/><text x="670" y="273" text-anchor="middle" class="h">Shared Qwen3 backend</text><text x="670" y="308" text-anchor="middle" class="p">one loaded model</text><text x="670" y="336" text-anchor="middle" class="p">one request per turn</text><text x="670" y="361" text-anchor="middle" class="p">fresh request-local KV cache</text>
+  <path d="M806 305 L900 305" class="a"/>
+  <rect x="908" y="254" width="158" height="104" fill="#ffb09b" class="box"/><text x="987" y="291" text-anchor="middle" class="h">Response</text><text x="987" y="323" text-anchor="middle" class="p">to caller only</text>
+  <text x="670" y="430" text-anchor="middle" class="p">Shared weights do not share identity or history.</text>
+  <path d="M1000 367 C1001 488 465 554 195 523" fill="none" stroke="#5c54a5" stroke-width="2.3" stroke-dasharray="8 8" marker-end="url(#arrow)"/>
+</svg>

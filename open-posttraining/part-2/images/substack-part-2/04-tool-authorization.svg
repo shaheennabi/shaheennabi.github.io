@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1050 620" role="img" aria-labelledby="title desc">
+  <title id="title">Tool visibility and execution authorization are separate checks</title>
+  <desc id="desc">Agent-specific tool schemas are included in the prompt, but a proposal must still pass dispatcher identity, permission, schema and scope checks before the tool executes.</desc>
+  <defs><marker id="arrow" markerWidth="12" markerHeight="12" refX="9" refY="6" orient="auto"><path d="M1 1 L10 6 L1 11" fill="none" stroke="#252525" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></marker><style>.box{stroke:#252525;stroke-width:3;rx:20;ry:20}.h{font:700 21px 'Segoe UI',sans-serif;fill:#222}.p{font:17px 'Segoe UI',sans-serif;fill:#333}.a{stroke:#252525;stroke-width:2.6;fill:none;marker-end:url(#arrow);stroke-linecap:round}</style></defs>
+  <rect width="1050" height="620" fill="#fffdf8"/>
+  <rect x="50" y="125" width="245" height="140" fill="#ffe279" class="box"/><text x="172" y="166" text-anchor="middle" class="h">AgentSpec</text><text x="172" y="198" text-anchor="middle" class="p">trusted tool grants</text><text x="172" y="228" text-anchor="middle" class="p">identity and episode</text>
+  <path d="M297 195 L373 195" class="a"/>
+  <rect x="382" y="125" width="270" height="140" fill="#a8e4c3" class="box"/><text x="517" y="166" text-anchor="middle" class="h">ToolRegistry</text><text x="517" y="198" text-anchor="middle" class="p">filters allowed schemas</text><text x="517" y="228" text-anchor="middle" class="p">for this agent's prompt</text>
+  <path d="M654 195 L731 195" class="a"/>
+  <rect x="740" y="125" width="255" height="140" fill="#b8a2ff" class="box"/><text x="867" y="166" text-anchor="middle" class="h">Model proposal</text><text x="867" y="198" text-anchor="middle" class="p">tool name + JSON</text><text x="867" y="228" text-anchor="middle" class="p">still untrusted</text>
+  <path d="M867 268 C867 322 759 331 702 365" class="a"/>
+  <rect x="366" y="372" width="450" height="126" fill="#ffb09b" class="box"/><text x="591" y="411" text-anchor="middle" class="h">ToolDispatcher checks again</text><text x="591" y="444" text-anchor="middle" class="p">trusted caller · permission · episode scope</text><text x="591" y="472" text-anchor="middle" class="p">tool exists · arguments match schema</text>
+  <path d="M591 501 L591 540" class="a"/>
+  <rect x="420" y="548" width="342" height="58" fill="#cfe0ff" class="box"/><text x="591" y="584" text-anchor="middle" class="h">Authorized tool execution</text>
+  <text x="64" y="390" class="p">Prompt visibility helps selection.</text><text x="64" y="418" class="p">Dispatcher checks provide authority.</text>
+</svg>

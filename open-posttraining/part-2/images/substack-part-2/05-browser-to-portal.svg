@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1050 700" role="img" aria-labelledby="title desc">
+  <title id="title">Browser action through the sandbox to authoritative portal state</title>
+  <desc id="desc">A vertical flow from a validated browser tool request through the host adapter, Docker browser container, Playwright, synthetic portal, and back as a structured result and trusted state.</desc>
+  <defs><marker id="arrow" markerWidth="12" markerHeight="12" refX="9" refY="6" orient="auto"><path d="M1 1 L10 6 L1 11" fill="none" stroke="#252525" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></marker><style>.box{stroke:#252525;stroke-width:3;rx:18;ry:18}.h{font:700 20px 'Segoe UI',sans-serif;fill:#222}.p{font:16px 'Segoe UI',sans-serif;fill:#333}.a{stroke:#252525;stroke-width:2.6;fill:none;marker-end:url(#arrow);stroke-linecap:round}</style></defs>
+  <rect width="1050" height="700" fill="#fffdf8"/>
+  <text x="525" y="43" text-anchor="middle" class="h">The agent never owns the portal's state</text>
+  <rect x="285" y="65" width="480" height="70" fill="#ffe279" class="box"/><text x="525" y="94" text-anchor="middle" class="h">1 · Structured browser Action</text><text x="525" y="119" text-anchor="middle" class="p">operation + arguments + inspected element token</text>
+  <path d="M525 137 L525 168" class="a"/>
+  <rect x="285" y="176" width="480" height="70" fill="#b8a2ff" class="box"/><text x="525" y="205" text-anchor="middle" class="h">2 · ToolDispatcher authorizes request</text><text x="525" y="230" text-anchor="middle" class="p">agent grant · schema · episode scope</text>
+  <path d="M525 248 L525 279" class="a"/>
+  <rect x="285" y="287" width="480" height="70" fill="#a8e4c3" class="box"/><text x="525" y="316" text-anchor="middle" class="h">3 · Host adapter sends bounded request</text><text x="525" y="341" text-anchor="middle" class="p">Docker sandbox boundary</text>
+  <path d="M525 359 L525 390" class="a"/>
+  <rect x="285" y="398" width="480" height="70" fill="#cfe0ff" class="box"/><text x="525" y="427" text-anchor="middle" class="h">4 · Browser service runs Playwright</text><text x="525" y="452" text-anchor="middle" class="p">restricted portal origin · bounded operations</text>
+  <path d="M525 470 L525 501" class="a"/>
+  <rect x="285" y="509" width="480" height="70" fill="#ffc2d8" class="box"/><text x="525" y="538" text-anchor="middle" class="h">5 · Synthetic portal decides</text><text x="525" y="563" text-anchor="middle" class="p">server-side application and ledger state</text>
+  <path d="M525 581 L525 612" class="a"/>
+  <rect x="285" y="620" width="480" height="62" fill="#ffb09b" class="box"/><text x="525" y="658" text-anchor="middle" class="h">6 · Result returns as data for a later Observation</text>
+</svg>

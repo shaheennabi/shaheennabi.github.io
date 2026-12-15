@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 760" role="img" aria-labelledby="title desc">
+  <title id="title">From research task to evidence-backed experiment record</title>
+  <desc id="desc">A vertical connected flow: task specification and separated fixtures feed an experiment runner and episode orchestrator, which repeatedly build isolated agent requests and receive authorized environment results. The final evidence feeds a trajectory recorder and verifier, then persisted trial and comparison records.</desc>
+  <defs><marker id="arrow" markerWidth="12" markerHeight="12" refX="9" refY="6" orient="auto"><path d="M1 1 L10 6 L1 11" fill="none" stroke="#252525" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></marker><style>.box{stroke:#252525;stroke-width:3;rx:19;ry:19}.h{font:700 19px 'Segoe UI',sans-serif;fill:#222}.p{font:15px 'Segoe UI',sans-serif;fill:#333}.a{stroke:#252525;stroke-width:2.5;fill:none;marker-end:url(#arrow);stroke-linecap:round}</style></defs>
+  <rect width="1120" height="760" fill="#fffdf8"/>
+  <rect x="320" y="20" width="480" height="62" fill="#ffe279" class="box"/><text x="560" y="47" text-anchor="middle" class="h">1 · TaskSpec + TaskCase</text><text x="560" y="69" text-anchor="middle" class="p">public task inputs kept apart from verifier truth</text>
+  <path d="M560 84 L560 104" class="a"/>
+  <rect x="320" y="112" width="480" height="62" fill="#b8a2ff" class="box"/><text x="560" y="139" text-anchor="middle" class="h">2 · ExperimentRunner selects condition and trial</text><text x="560" y="161" text-anchor="middle" class="p">records identity, repetition, configuration</text>
+  <path d="M560 176 L560 196" class="a"/>
+  <rect x="320" y="204" width="480" height="62" fill="#a8e4c3" class="box"/><text x="560" y="231" text-anchor="middle" class="h">3 · EpisodeOrchestrator follows schedule</text><text x="560" y="253" text-anchor="middle" class="p">owns sessions, observations, dispatch, cleanup</text>
+  <path d="M560 268 L560 288" class="a"/>
+  <rect x="320" y="296" width="480" height="74" fill="#cfe0ff" class="box"/><text x="560" y="326" text-anchor="middle" class="h">4 · Isolated agent turn</text><text x="560" y="352" text-anchor="middle" class="p">own prompt + context + Observation → shared Qwen → Action</text>
+  <path d="M560 372 L560 392" class="a"/>
+  <rect x="320" y="400" width="480" height="74" fill="#ffb09b" class="box"/><text x="560" y="430" text-anchor="middle" class="h">5 · Trusted checks and environment result</text><text x="560" y="456" text-anchor="middle" class="p">board / dispatcher → sandbox or synthetic portal</text>
+  <path d="M560 476 L560 496" class="a"/>
+  <rect x="320" y="504" width="480" height="62" fill="#ffc2d8" class="box"/><text x="560" y="531" text-anchor="middle" class="h">6 · Repeat turns; capture final evidence</text><text x="560" y="553" text-anchor="middle" class="p">authoritative environment snapshot before cleanup</text>
+  <path d="M560 568 L560 589" class="a"/>
+  <rect x="160" y="598" width="350" height="72" fill="#ffe279" class="box"/><text x="335" y="628" text-anchor="middle" class="h">TrajectoryRecorder</text><text x="335" y="651" text-anchor="middle" class="p">ordered episode events and records</text>
+  <rect x="610" y="598" width="350" height="72" fill="#a8e4c3" class="box"/><text x="785" y="628" text-anchor="middle" class="h">EvaluationEngine</text><text x="785" y="651" text-anchor="middle" class="p">verifiers → verdicts and metrics</text>
+  <path d="M530 566 C485 581 410 580 360 591" class="a"/><path d="M590 566 C635 581 710 580 760 591" class="a"/>
+  <path d="M335 674 C380 713 442 713 489 713" class="a"/><path d="M785 674 C740 713 678 713 631 713" class="a"/>
+  <rect x="430" y="690" width="260" height="54" fill="#b8a2ff" class="box"/><text x="560" y="724" text-anchor="middle" class="h">7 · Persisted trial record</text>
+</svg>

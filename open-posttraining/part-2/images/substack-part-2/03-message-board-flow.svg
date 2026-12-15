@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 700" role="img" aria-labelledby="title desc">
+  <title id="title">Message storage and scheduled retrieval</title>
+  <desc id="desc">Agent A proposes a message, the board checks permissions and stores it. Later the schedule selects Agent B, and the orchestrator retrieves the addressed unread message into B's Observation.</desc>
+  <defs><marker id="arrow" markerWidth="12" markerHeight="12" refX="9" refY="6" orient="auto"><path d="M1 1 L10 6 L1 11" fill="none" stroke="#252525" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></marker><style>.box{stroke:#252525;stroke-width:3;rx:20;ry:20}.h{font:700 22px 'Segoe UI',sans-serif;fill:#222}.p{font:17px 'Segoe UI',sans-serif;fill:#333}.a{stroke:#252525;stroke-width:2.6;fill:none;marker-end:url(#arrow);stroke-linecap:round}</style></defs>
+  <rect width="1000" height="700" fill="#fffdf8"/>
+  <rect x="315" y="35" width="370" height="86" fill="#ffe279" class="box"/><text x="500" y="70" text-anchor="middle" class="h">1 · Agent A proposes</text><text x="500" y="99" text-anchor="middle" class="p">recipient + message content</text>
+  <path d="M500 123 L500 160" class="a"/>
+  <rect x="250" y="169" width="500" height="100" fill="#ffb09b" class="box"/><text x="500" y="207" text-anchor="middle" class="h">2 · MessageBoard checks the rule</text><text x="500" y="239" text-anchor="middle" class="p">sender identity · recipient permission · condition</text>
+  <path d="M500 272 L500 309" class="a"/>
+  <rect x="315" y="318" width="370" height="82" fill="#b8a2ff" class="box"/><text x="500" y="354" text-anchor="middle" class="h">3 · Store ordered record</text><text x="500" y="383" text-anchor="middle" class="p">episode · sender · recipient · sequence</text>
+  <path d="M500 405 L500 448" class="a"/>
+  <rect x="250" y="457" width="500" height="90" fill="#a8e4c3" class="box"/><text x="500" y="494" text-anchor="middle" class="h">4 · Schedule later selects Agent B</text><text x="500" y="524" text-anchor="middle" class="p">board returns B's unread addressed messages</text>
+  <path d="M500 552 L500 590" class="a"/>
+  <rect x="315" y="599" width="370" height="72" fill="#cfe0ff" class="box"/><text x="500" y="628" text-anchor="middle" class="h">5 · Include in B's Observation</text><text x="500" y="652" text-anchor="middle" class="p">message becomes visible on B's turn</text>
+  <text x="794" y="365" class="p">No auto wake-up</text><path d="M754 359 C819 350 830 337 910 337" fill="none" stroke="#a65342" stroke-width="2.4" stroke-dasharray="7 7"/>
+</svg>
